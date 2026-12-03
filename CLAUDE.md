@@ -2,7 +2,7 @@
 
 ## Standards
 
-This repo follows [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards)
+This repo follows [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards)
 for theming, licensing, release/CI, update-check, database location, and the
 Electron application menu. Consult that repo (or its `app-standards` Claude
 Code skill) before diverging from an existing pattern — a one-off
