@@ -18,7 +18,7 @@ upscaling, each from a curated workflow template. Other models of a supported fa
 added on the Models page; inpainting and further model families are planned - see [TODO.md](TODO.md).
 
 The previous Flet/Python implementation of this app is preserved on the
-[`legacy-flet-app`](https://github.com/gerp93/KVGenius/tree/legacy-flet-app)
+[`legacy-flet-app`](https://github.com/kvgenius/KVGenius/tree/legacy-flet-app)
 branch for reference.
 
 Elements can carry a LoRA (Flux dev only for now) to get things a model cannot draw from text alone, such as a
@@ -48,7 +48,7 @@ npm run package
 
 ## Standards
 
-Follows [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards) for
+Follows [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards) for
 theming (VisualAssault, vendored in `src/renderer/themes.css`), licensing,
 release/CI (`.github/workflows/auto-release.yml` /
 `.github/workflows/cut-release.yml` → `release-electron.yml`), update-check

@@ -4,7 +4,7 @@
 # stays available for a deliberately-numbered release when you want one
 # instead of the auto-bumped version.
 #
-# See gerp93/KVG_Standards/templates/auto-release.yml for the full
+# See kvgenius/KVG_Standards/templates/auto-release.yml for the full
 # rationale behind this shape.
 
 name: Auto Release
@@ -37,7 +37,7 @@ jobs:
   release:
     needs: version
     if: ${{ needs.version.outputs.new_tag != '' }}
-    uses: gerp93/KVG_Standards/.github/workflows/release-electron.yml@main
+    uses: kvgenius/KVG_Standards/.github/workflows/release-electron.yml@main
     with:
       version: ${{ needs.version.outputs.new_tag }}
     permissions:
