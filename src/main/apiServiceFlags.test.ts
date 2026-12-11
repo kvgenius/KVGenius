@@ -97,12 +97,23 @@ test('items show favorite and pinned (false at first), and set_item_flags change
   assert.equal(getGenerationById(db, genId(id))?.favorite, true);
   assert.ok(getGenerationById(db, genId(id))?.pinned);
 
-  // only the flag named changes
-  const unpinned = await call('set_item_flags', { item_ids: [id], pinned: false });
-  assert.deepEqual([unpinned.items[0].favorite, unpinned.items[0].pinned], [true, false]);
-  assert.equal(unpinned.note, undefined);
+  // A favorite is always pinned: it cannot be unpinned while it stays a favorite, and nothing changes when that is asked for.
+  await rejects(service.callTool('set_item_flags', { item_ids: [id], pinned: false }), 'invalid_argument');
+  await rejects(service.callTool('set_item_flags', { item_ids: [id], favorite: true, pinned: false }), 'invalid_argument');
+  assert.deepEqual([getGenerationById(db, genId(id))?.favorite, getGenerationById(db, genId(id))?.pinned], [true, true]);
+
+  // Un-favoriting leaves the pin; the pin can then be removed.
   const unfavorited = await call('set_item_flags', { item_ids: [id], favorite: false });
-  assert.deepEqual([unfavorited.items[0].favorite, unfavorited.items[0].pinned], [false, false]);
+  assert.deepEqual([unfavorited.items[0].favorite, unfavorited.items[0].pinned], [false, true]);
+  const unpinned = await call('set_item_flags', { item_ids: [id], pinned: false });
+  assert.deepEqual([unpinned.items[0].favorite, unpinned.items[0].pinned], [false, false]);
+  assert.equal(unpinned.note, undefined);
+
+  // Favoriting alone pins too, and favorite + unpin together is fine once the favorite is being removed.
+  const favoritedOnly = await call('set_item_flags', { item_ids: [id], favorite: true });
+  assert.deepEqual([favoritedOnly.items[0].favorite, favoritedOnly.items[0].pinned], [true, true]);
+  const both = await call('set_item_flags', { item_ids: [id], favorite: false, pinned: false });
+  assert.deepEqual([both.items[0].favorite, both.items[0].pinned], [false, false]);
 });
 
 test('favoriting moves the file into the favorites folder, un-favoriting moves it back, and the item reports the new path', async () => {
@@ -168,14 +179,14 @@ test('list_library filters by favorite and pinned, and flag filters leave import
 
   const ids = async (extra: Record<string, unknown>) => (await call('list_library', { batch: 'filter', ...extra })).items.map((i: any) => i.id).sort();
   assert.deepEqual(await ids({ favorite: true }), [keep]);
-  assert.deepEqual(await ids({ pinned: true }), [pin]);
+  assert.deepEqual(await ids({ pinned: true }), [keep, pin].sort(), 'a favorite is pinned too');
   assert.deepEqual(await ids({ favorite: false, pinned: false }), [plain]);
   assert.deepEqual(await ids({ favorite: false }), [pin, plain].sort());
   assert.equal((await ids({})).length, 4, 'with no flag filter the import is listed');
   await rejects(service.callTool('list_library', { favorite: 'yes' }), 'invalid_argument');
 });
 
-test('list_library group_by prompt collects candidates per prompt, with counts and a cover (pinned > favorite > newest)', async () => {
+test('list_library group_by prompt collects candidates per prompt, with counts and a cover (favorite > pinned > newest)', async () => {
   const page1 = [await make('page one: a fox', { batch: 'grp' }), await make('page one: a fox', { batch: 'grp' }), await make('page one: a fox', { batch: 'grp' })];
   const page2 = [await make('page two: an owl', { batch: 'grp' }), await make('page two: an owl', { batch: 'grp' })];
   const single = await make('page three: a bear', { batch: 'grp' });
@@ -189,8 +200,8 @@ test('list_library group_by prompt collects candidates per prompt, with counts a
   const fox = result.groups[2];
   assert.equal(fox.count, 3);
   assert.equal(fox.favorites, 1);
-  assert.equal(fox.pinned, 1);
-  assert.equal(fox.cover.id, page1[1], 'the pinned item is the cover');
+  assert.equal(fox.pinned, 2, 'the favorite is pinned too');
+  assert.equal(fox.cover.id, page1[0], 'the favorite (the higher tier) is the cover, ahead of the plain pin');
   assert.deepEqual(fox.item_ids, [...page1].reverse(), 'newest first');
   const owl = result.groups[1];
   assert.equal(owl.cover.id, page2[1], 'with no flags the newest is the cover');

@@ -7,6 +7,7 @@ import { keptFilesOf, useMissingSources } from '../hooks/useMissingSources';
 import { videoQualityFromCfg } from '../../shared/videoQuality';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { formatDuration } from '../utils/format';
+import { pinTitle } from '../utils/library';
 import { describeProgress } from '../utils/progressModel';
 import { framesToSeconds } from '../utils/video';
 import ExpandButton from './Lightbox';
@@ -431,11 +432,8 @@ export default function QueuePanel({
                         type="button"
                         className={`queue-done__icon${job.record.pinned ? ' queue-done__icon--on' : ''}`}
                         onClick={() => onTogglePinned(job.record)}
-                        title={
-                          job.record.pinned
-                            ? 'Unpin - remove this from Library > Prompts'
-                            : 'Pin as the example of this prompt, shown under Library > Prompts'
-                        }
+                        disabled={job.record.favorite}
+                        title={pinTitle(job.record)}
                       >
                         📌
                       </button>

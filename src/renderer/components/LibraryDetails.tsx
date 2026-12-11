@@ -11,7 +11,7 @@ import { sourceMissingMessage } from '../../shared/sourceFamilies';
 import { V2V_FAMILY } from '../../shared/videoToVideo';
 import { useSourceMissing } from '../hooks/useMissingSources';
 import { useRetryWhenReachable } from '../hooks/useRetryWhenReachable';
-import { isUpscale } from '../utils/library';
+import { favoriteTitle, isUpscale, pinTitle } from '../utils/library';
 import CopyButton from './CopyButton';
 import GeneratedVideo from './GeneratedVideo';
 import ModelBadge from './ModelBadge';
@@ -285,18 +285,10 @@ export default function LibraryDetails({
         </button>
       </span>
       <span className="library-panel__header-buttons">
-        <button type="button" onClick={() => onToggleFavorite(record)}>
+        <button type="button" onClick={() => onToggleFavorite(record)} title={favoriteTitle(record)}>
           {record.favorite ? '★ Favorited' : '☆ Favorite'}
         </button>
-        <button
-          type="button"
-          onClick={() => onTogglePinned(record)}
-          title={
-            record.pinned
-              ? 'Unpin - remove this from Library > Prompts'
-              : 'Pin as the example of this prompt, shown under Library > Prompts'
-          }
-        >
+        <button type="button" onClick={() => onTogglePinned(record)} disabled={record.favorite} title={pinTitle(record)}>
           {record.pinned ? '📌 Pinned' : '📌 Pin'}
         </button>
       </span>

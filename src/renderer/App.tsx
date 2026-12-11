@@ -124,9 +124,11 @@ function WorkspaceShell({ workspace, theme, appTheme, onAppThemeChange, onSwitch
     const favorite = !record.favorite;
     try {
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
-      queue.updateRecord(record.id, { favorite });
+      // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
+      queue.updateRecord(record.id, favorite ? { favorite, pinned: true } : { favorite });
       queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
       announceGenerationChange({ kind: 'favorite', id: record.id, favorite, oldPath: record.imagePath, imagePath });
+      if (favorite && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
     } catch (err) {
       console.error('Could not change the favorite', err);
     }

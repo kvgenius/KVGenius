@@ -58,18 +58,18 @@ test('"the same" means exactly the same - not a different case or an extra space
   assert.equal(countGenerations(db, VIDEO_FAMILIES, false, 1, null, { grouped: true }).image, 4);
 });
 
-test('the cover is the pinned item, else a favorite, else the newest', () => {
+test('the cover is a favorite, else a pinned item, else the newest', () => {
   const db = initDatabase(':memory:');
   const oldest = add(db, 'p');
   const middle = add(db, 'p');
   const newest = add(db, 'p');
   assert.equal(stacks(db)[0].id, newest);
 
-  setGenerationFavorite(db, middle, true);
-  assert.equal(stacks(db)[0].id, middle, 'a favorite beats the newest');
-
   setGenerationPinned(db, oldest, true);
-  assert.equal(stacks(db)[0].id, oldest, 'a pinned item beats a favorite');
+  assert.equal(stacks(db)[0].id, oldest, 'a pinned item beats the newest');
+
+  setGenerationFavorite(db, middle, true);
+  assert.equal(stacks(db)[0].id, middle, 'a favorite (the higher tier, and pinned too) beats a plain pin');
   assert.equal(stacks(db)[0].groupCount, 3);
 });
 

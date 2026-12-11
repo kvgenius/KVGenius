@@ -141,7 +141,8 @@ test('the automatic cleanup never trashes a favorite or a pinned item', () => {
   assert.equal(getGenerationById(f.db, fav.id)!.trashedAt, null);
   assert.equal(getGenerationById(f.db, pinned.id)!.trashedAt, null);
   assert.notEqual(getGenerationById(f.db, plain.id)!.trashedAt, null);
-  assert.deepEqual(listPinnedGenerations(f.db, 1).map((r) => r.id), [pinned.id]);
+  // A favorite is pinned too, so both are still listed.
+  assert.deepEqual(listPinnedGenerations(f.db, 1).map((r) => r.id).sort(), [fav.id, pinned.id].sort());
 
   // Asking for them by id without saying the user chose them is also refused, and nothing is trashed twice.
   assert.deepEqual(moveToTrash(f.db, [fav.id, pinned.id, plain.id], f.trash, { now: NOW }), { moved: 0, skipped: 3, failed: 0 });

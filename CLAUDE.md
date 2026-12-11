@@ -82,6 +82,14 @@ implementation here is exactly the kind of drift it exists to prevent.
   in `db.ts`, with any prompt that had no matching image written to
   `saved-prompts-unpinned.txt` beside the database). Deleting a pinned
   generation removes the pin with it.
+- **Favorite is the higher tier of pin, and a favorite is always pinned.** One
+  click on ★ does both: `setGenerationFavorite` (`db.ts`) also sets `pinned_at`
+  (keeping an existing pin date), un-favoriting leaves the pin, and
+  `setGenerationPinned(false)` throws for a favorite (the 📌 buttons are disabled
+  on one; `set_item_flags` refuses it up front). `migrateSchema` gives older
+  favorites a pin date (their creation date). Renderer handlers that favorite
+  patch `pinned: true` alongside `favorite`, and announce a `pinned` change so
+  Library > Prompts reloads.
 - **A video keeps its own copy of its source image** (`source_image_path`, files in
   `output/sources`, named by content hash so one picture is stored once - see
   `sourceImages.ts`). The original is only ever uploaded to ComfyUI and may be anywhere
@@ -167,7 +175,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   counts - so paging and counts agree with it. Prompts has its own client-side search; the Trash has none.
 - **Group by prompt is an opt-in filter, not the default view** (`listPromptStacks` in
   `db.ts`). A stack card must take exactly the width `justifyRows` gave it (its stacked edges are box-shadow, no margin): a
-  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is pinned > favorite > newest;
+  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is favorite > pinned > newest;
   stacks are ordered and cursor-paged by their newest item (`groupNewestId`), and the
   Library's filters apply to items before they are grouped. Images and videos stack
   separately; trashed items are never in a stack.
