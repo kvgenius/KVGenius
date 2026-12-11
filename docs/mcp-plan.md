@@ -274,7 +274,9 @@ tool that writes a file to a path the client names.
 
 **Favorites, pins and groups.** Generated items (`gen-N`) carry `favorite` and `pinned` (imports and
 assemblies have no flags). `set_item_flags` (`item_ids` up to 200, `favorite` and/or `pinned`, true or false)
-sets them: all ids are checked first (unknown / app-made ids look nonexistent, an `imp-N` is
+sets them. A favorite is the higher tier and is always pinned: favoriting pins too, un-favoriting leaves
+the pin, and `pinned: false` on something that is (or would still be) a favorite is `invalid_argument`.
+All ids are checked first (unknown / app-made ids look nonexistent, an `imp-N` is
 `invalid_argument`), so a bad id changes nothing. Favoriting does what the app does - the file moves into the
 `favorites` folder and back (`applyFavorite`, wired in `main.ts` as `setFavorite`) - so the result's `path`
 is the new one (`get_image_file` follows it). `list_library` takes `favorite` / `pinned` (true or false;

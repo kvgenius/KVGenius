@@ -938,7 +938,8 @@ export default function Generate({
     try {
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
-      queue.updateRecord(record.id, { favorite });
+      // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
+      queue.updateRecord(record.id, favorite ? { favorite, pinned: true } : { favorite });
       queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
       setSourceImagePath((current) => (current === record.imagePath ? imagePath : current));
       setSourceVideoPath((current) => (current === record.imagePath ? imagePath : current));

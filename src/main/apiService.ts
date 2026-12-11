@@ -730,7 +730,7 @@ export class ApiService {
     return { count: items.length, items };
   }
 
-  /** Favorites / pins generated items, several at a time. All ids are checked first, so a bad one changes nothing. */
+  /** Favorites / pins generated items, several at a time. A favorite is the higher tier and is always pinned too. All ids are checked first, so a bad one changes nothing. */
   private setItemFlags(args: Args) {
     const raw = args.item_ids;
     if (!Array.isArray(raw) || raw.length === 0 || raw.some((id) => typeof id !== 'string' || id.trim() === '')) fail('"item_ids" must be a non-empty list of item ids.');
@@ -744,6 +744,8 @@ export class ApiService {
       if (!item) throw new ApiError('not_found', `No library item ${id}.`);
       const ref = parseItemId(id);
       if (!ref || ref.table !== 'gen') fail(`${id} is an imported or assembled file: only generated items (ids like "gen-12") can be favorited or pinned.`);
+      // A favorite is always pinned (favoriting pins it), so "unpin" only makes sense for something that ends up not a favorite.
+      if (pinned === false && (favorite ?? item.favorite)) fail(`${id} is (or would be) a favorite, and a favorite is always pinned: set \`favorite\` to false with it, or leave \`pinned\` alone.`);
       return { item, generationId: ref.n };
     });
     for (const { generationId } of generations) {

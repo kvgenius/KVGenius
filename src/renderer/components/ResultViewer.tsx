@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GenerationRecord } from '../../shared/types';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { fitGrid } from '../utils/fitGrid';
+import { favoriteTitle, pinTitle } from '../utils/library';
 import { timingSentence } from '../utils/timingText';
 import RunProgress from './RunProgress';
 import CopyButton from './CopyButton';
@@ -191,19 +192,11 @@ export default function ResultViewer({
         <button
           type="button"
           onClick={() => onToggleFavorite(record)}
-          title={record.favorite ? 'Remove from favorites' : 'Save to favorites'}
+          title={favoriteTitle(record)}
         >
           {record.favorite ? '★ Favorited' : '☆ Favorite'}
         </button>
-        <button
-          type="button"
-          onClick={() => onTogglePinned(record)}
-          title={
-            record.pinned
-              ? 'Unpin - remove this from Library > Prompts'
-              : 'Pin as the example of this prompt, shown under Library > Prompts'
-          }
-        >
+        <button type="button" onClick={() => onTogglePinned(record)} disabled={record.favorite} title={pinTitle(record)}>
           {record.pinned ? '📌 Pinned' : '📌 Pin'}
         </button>
         {kind === 'image' && <CopyButton imagePath={record.imagePath} />}

@@ -130,6 +130,9 @@ function migrateSchema(db: DatabaseSync): void {
   if (!columns.some((c) => c.name === 'pinned_at')) {
     db.exec('ALTER TABLE generations ADD COLUMN pinned_at TEXT;');
   }
+  // A favorite is always pinned (favorite is the higher tier): favorites from before that was the rule get a pin date
+  // (their creation date, so they don't all jump to the front of Library > Prompts). Nothing to do once they match.
+  db.exec('UPDATE generations SET pinned_at = created_at WHERE favorite = 1 AND pinned_at IS NULL');
   if (!columns.some((c) => c.name === 'source_image_path')) {
     db.exec('ALTER TABLE generations ADD COLUMN source_image_path TEXT;');
   }
@@ -534,8 +537,8 @@ const STACK_PREVIEW_LIMIT = 12;
 
 /**
  * One cover per distinct prompt, newest stack first. Items whose prompt is exactly the same (not
- * similar - exactly) collapse into a stack; the cover is the pinned item if there is one, else a
- * favorite, else the newest, and carries how many items the stack holds. Stacks are ordered and paged
+ * similar - exactly) collapse into a stack; the cover is a favorite if there is one (the higher tier), else a
+ * pinned item, else the newest, and carries how many items the stack holds. Stacks are ordered and paged
  * by their newest item (`beforeNewest` is the previous page's last `groupNewestId`), so a stack with an
  * old pinned cover still sits where its latest generation puts it. The Library's filters apply to the
  * items first, so a stack only counts the items that pass them.
@@ -557,7 +560,7 @@ function listPromptStacks(
          SELECT *,
            COUNT(*) OVER (PARTITION BY prompt) AS group_count,
            MAX(id) OVER (PARTITION BY prompt) AS group_newest,
-           ROW_NUMBER() OVER (PARTITION BY prompt ORDER BY (pinned_at IS NOT NULL) DESC, favorite DESC, id DESC) AS rn
+           ROW_NUMBER() OVER (PARTITION BY prompt ORDER BY favorite DESC, (pinned_at IS NOT NULL) DESC, id DESC) AS rn
          FROM generations WHERE ${where}
        ) g LEFT JOIN timing_stats t ON t.id = g.timing_id
        WHERE g.rn = 1 ${beforeNewest === null ? '' : 'AND g.group_newest < ?'}
@@ -748,23 +751,38 @@ export function moveLegacyOutput(
   return moved;
 }
 
-/** Sets the favorite flag, and the file path too when its file was moved along with it. */
+/**
+ * Sets the favorite flag, and the file path too when its file was moved along with it.
+ *
+ * Favorite is the higher of two tiers: a favorite is always pinned too (so it shows under Library >
+ * Prompts without a second click). Favoriting pins the item, keeping its pin date if it already had
+ * one; un-favoriting leaves the pin as it was, so it drops back to a plain pin.
+ */
 export function setGenerationFavorite(db: DatabaseSync, id: number, favorite: boolean, newImagePath?: string): void {
+  const pinnedAt = favorite ? 'COALESCE(pinned_at, ?)' : 'pinned_at';
+  const now = new Date().toISOString();
   if (newImagePath === undefined) {
-    db.prepare('UPDATE generations SET favorite = ? WHERE id = ?').run(favorite ? 1 : 0, id);
+    const sql = `UPDATE generations SET favorite = ?, pinned_at = ${pinnedAt} WHERE id = ?`;
+    if (favorite) db.prepare(sql).run(1, now, id);
+    else db.prepare(sql).run(0, id);
   } else {
-    db.prepare('UPDATE generations SET favorite = ?, image_path = ? WHERE id = ?').run(favorite ? 1 : 0, newImagePath, id);
+    const sql = `UPDATE generations SET favorite = ?, image_path = ?, pinned_at = ${pinnedAt} WHERE id = ?`;
+    if (favorite) db.prepare(sql).run(1, newImagePath, now, id);
+    else db.prepare(sql).run(0, newImagePath, id);
   }
 }
 
 /** Pins a generation as a representative example of its prompt (shown under Library > Prompts), or
- * unpins it. Pinning an already-pinned item keeps its original pin date. */
+ * unpins it. Pinning an already-pinned item keeps its original pin date. A favorite is always pinned,
+ * so it cannot be unpinned: un-favorite it first. */
 export function setGenerationPinned(db: DatabaseSync, id: number, pinned: boolean): void {
   if (pinned) {
     db.prepare('UPDATE generations SET pinned_at = ? WHERE id = ? AND pinned_at IS NULL').run(new Date().toISOString(), id);
-  } else {
-    db.prepare('UPDATE generations SET pinned_at = NULL WHERE id = ?').run(id);
+    return;
   }
+  const row = db.prepare('SELECT favorite FROM generations WHERE id = ?').get(id) as unknown as { favorite: number } | undefined;
+  if (row?.favorite === 1) throw new Error('A favorite is always pinned. Un-favorite it first to unpin it.');
+  db.prepare('UPDATE generations SET pinned_at = NULL WHERE id = ?').run(id);
 }
 
 /** How many pinned generations (in the Library) have exactly this prompt - the size of the group

@@ -12,6 +12,7 @@ import {
   listGenerationRefs,
   listPinnedGenerations,
   migrateSavedPrompts,
+  setGenerationFavorite,
   setGenerationPinned,
 } from './db';
 import { createWorkspace } from './workspaces';
@@ -44,6 +45,60 @@ test('pinning flags a generation, shows it in the pinned list, and unpinning rem
   setGenerationPinned(db, a.id, false);
   assert.equal(getGenerationById(db, a.id)?.pinned, false);
   assert.deepEqual(listPinnedGenerations(db, 1), []);
+});
+
+test('favoriting pins too, and un-favoriting leaves it pinned (favorite is the higher tier)', () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+
+  setGenerationFavorite(db, a.id, true);
+  assert.equal(getGenerationById(db, a.id)?.favorite, true);
+  assert.equal(getGenerationById(db, a.id)?.pinned, true);
+  assert.deepEqual(listPinnedGenerations(db, 1).map((r) => r.id), [a.id]);
+
+  setGenerationFavorite(db, a.id, false);
+  assert.equal(getGenerationById(db, a.id)?.favorite, false);
+  assert.equal(getGenerationById(db, a.id)?.pinned, true);
+});
+
+test('favoriting an already pinned item keeps its pin date, so its place under Prompts does not move', async () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+  const b = insertGeneration(db, params('b'), 'z-image', '/out/b.png');
+  setGenerationPinned(db, a.id, true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  setGenerationPinned(db, b.id, true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  setGenerationFavorite(db, a.id, true, '/out/favorites/a.png');
+  assert.deepEqual(listPinnedGenerations(db, 1).map((r) => r.id), [b.id, a.id]);
+  assert.equal(getGenerationById(db, a.id)?.imagePath, '/out/favorites/a.png');
+});
+
+test('a favorite cannot be unpinned until it is un-favorited', () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+  setGenerationFavorite(db, a.id, true);
+  assert.throws(() => setGenerationPinned(db, a.id, false), /always pinned/);
+  assert.equal(getGenerationById(db, a.id)?.pinned, true);
+
+  setGenerationFavorite(db, a.id, false);
+  setGenerationPinned(db, a.id, false);
+  assert.equal(getGenerationById(db, a.id)?.pinned, false);
+});
+
+test('favorites from before favorites implied a pin get one when the database opens', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kvg-pin-')), 'fav.db');
+  const first = initDatabase(file);
+  const fav = insertGeneration(first, params('fav'), 'z-image', '/out/fav.png');
+  const plain = insertGeneration(first, params('plain', 2), 'z-image', '/out/plain.png');
+  // The state the old app could leave: a favorite that was never pinned.
+  first.prepare('UPDATE generations SET favorite = 1 WHERE id = ?').run(fav.id);
+  first.close();
+
+  const db = initDatabase(file);
+  assert.equal(getGenerationById(db, fav.id)?.pinned, true);
+  assert.equal(getGenerationById(db, plain.id)?.pinned, false);
+  db.close();
 });
 
 test('the most recently pinned item comes first, and re-pinning keeps its place', async () => {

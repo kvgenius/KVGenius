@@ -459,6 +459,7 @@ export interface KVGeniusAPI {
   /** Pins or unpins. `groupSize` is how many pinned items now have this exact prompt (they share one
    * tile under Library > Prompts); 1 means this is the only one, 0 means it was unpinned. */
   setGenerationPinned: (id: number, pinned: boolean) => Promise<{ groupSize: number }>;
+  // A favorite is the higher tier and is always pinned: favoriting pins too, un-favoriting leaves the pin, and a favorite cannot be unpinned (that call throws).
   /** An existing Library item that generating these settings again would only repeat, or null. */
   findDuplicateGeneration: (family: string, params: GenerationParams) => Promise<GenerationRecord | null>;
   /** Every pinned generation in the current workspace, most recently pinned first. */

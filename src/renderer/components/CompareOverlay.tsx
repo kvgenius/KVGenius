@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FAMILY_KIND, GenerationRecord } from '../../shared/types';
 import { Pick, answer, answered, currentPair, isDone, questionsLeft, startTournament, undo, winner } from '../../shared/tournament';
+import { pinTitle } from '../utils/library';
 import CopyButton from './CopyButton';
 import GeneratedVideo from './GeneratedVideo';
 
@@ -115,7 +116,8 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
     setError(null);
     try {
       const { imagePath } = await window.kvgenius.setGenerationFavorite(id, !record.favorite);
-      patch(id, { favorite: !record.favorite, imagePath });
+      // A favorite is always pinned; un-favoriting leaves the pin as it was.
+      patch(id, { favorite: !record.favorite, imagePath, ...(record.favorite ? {} : { pinned: true }) });
       changed.current = true;
     } catch (err) {
       fail(err);
@@ -233,7 +235,7 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
                 <button type="button" onClick={() => handleToggleFavorite(bestRecord.id)}>
                   {bestRecord.favorite ? '★ Favorited' : '☆ Favorite it'}
                 </button>
-                <button type="button" onClick={() => handleTogglePinned(bestRecord.id)}>
+                <button type="button" onClick={() => handleTogglePinned(bestRecord.id)} disabled={bestRecord.favorite} title={pinTitle(bestRecord)}>
                   {bestRecord.pinned ? '📌 Pinned' : '📌 Pin it'}
                 </button>
               </>

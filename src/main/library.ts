@@ -298,7 +298,7 @@ export interface ItemGroup {
   count: number;
   favorites: number;
   pinned: number;
-  /** The pinned item if there is one, else a favorite, else the newest - like a stack's cover in the app's Library. */
+  /** A favorite if there is one (the higher tier), else a pinned item, else the newest - like a stack's cover in the app's Library. */
   cover: ItemView;
   /** Every item of the group, newest first (at most `GROUP_ITEM_ID_LIMIT`). */
   itemIds: string[];
@@ -320,7 +320,7 @@ export function groupItems(db: DatabaseSync, filter: ItemFilter, by: GroupBy): {
     const key = by === 'prompt' ? (item.prompt ?? '') : (item.batch ?? '\u0000');
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  const rank = (i: ItemView) => (i.pinned ? 2 : i.favorite ? 1 : 0);
+  const rank = (i: ItemView) => (i.favorite ? 2 : i.pinned ? 1 : 0);
   const out: ItemGroup[] = [...groups.entries()].map(([key, members]) => {
     // `members` is newest first, so on a tie the earliest element (the newest) wins.
     const cover = members.reduce((best, m) => (rank(m) > rank(best) ? m : best), members[0]);

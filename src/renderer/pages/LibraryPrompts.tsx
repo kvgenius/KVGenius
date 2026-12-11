@@ -210,7 +210,8 @@ function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, o
         <button
           type="button"
           className="library-card__fav library-card__fav--on"
-          title="Unpin - the image stays in the Library"
+          title={record.favorite ? 'A favorite is always pinned - un-favorite it first to unpin it' : 'Unpin - the image stays in the Library'}
+          disabled={record.favorite}
           onClick={(e) => {
             e.stopPropagation();
             onUnpin(record);

@@ -558,10 +558,12 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
           break;
         }
         const { id, favorite, imagePath } = change;
-        setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, favorite, imagePath } : r)));
+        // A favorite is always pinned; un-favoriting leaves the pin as it was.
+        const pin = favorite ? { pinned: true } : {};
+        setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, favorite, imagePath, ...pin } : r)));
         setSelection((prev) => {
           const ref = prev.get(id);
-          return ref ? new Map(prev).set(id, { ...ref, imagePath, favorite }) : prev;
+          return ref ? new Map(prev).set(id, { ...ref, imagePath, favorite, ...pin }) : prev;
         });
         break;
       }
@@ -577,6 +579,8 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
 
   async function handleToggleFavorite(record: GenerationRecord) {
     const favorite = !record.favorite;
+    // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
+    const pin = favorite ? { pinned: true } : {};
     let imagePath: string;
     try {
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
@@ -589,13 +593,15 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       // Un-favoriting from the favorites view: it no longer belongs in this list.
       forgetIds([record.id], kindOf(record));
     } else {
-      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, favorite, imagePath } : r)));
+      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, favorite, imagePath, ...pin } : r)));
     }
-    borrow.patch(record.id, { favorite, imagePath });
+    borrow.patch(record.id, { favorite, imagePath, ...pin });
     setSelection((prev) => {
       const ref = prev.get(record.id);
-      return ref ? new Map(prev).set(record.id, { ...ref, imagePath, favorite }) : prev;
+      return ref ? new Map(prev).set(record.id, { ...ref, imagePath, favorite, ...pin }) : prev;
     });
+    // The Prompts page lists what is pinned, so tell it a new favorite arrived there too.
+    if (favorite && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
   }
 
   // A finished upscale is a new image: put it at the top of the list without a reload.
