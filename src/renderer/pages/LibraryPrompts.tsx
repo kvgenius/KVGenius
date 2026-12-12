@@ -194,7 +194,7 @@ function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, o
         onMouseLeave={() => setHovered(false)}
         title="Click for details"
       >
-        <CycleMedia paths={group.items.map((r) => r.imagePath)} index={index} isVideo={isVideo} alt={record.prompt} />
+        <CycleMedia paths={group.items.map((r) => r.imagePath)} index={index} isVideo={isVideo} alt={record.prompt} playing={hovered} />
         {isVideo && <span className="library-card__play-badge">▶</span>}
         <button
           type="button"

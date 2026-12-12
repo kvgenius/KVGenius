@@ -103,7 +103,7 @@ import { createGenerationRunner, getLastRunFamily } from './generationService';
 import { AssemblyManager } from './assembly';
 import { ApiService } from './apiService';
 import { LocalApi, removeDiscoveryFile, startLocalApi, writeDiscoveryFile } from './localApi';
-import { FfmpegPaths, findFfmpeg, firstFramePng, planGif, planLastFrame, probeMedia, runFfmpeg } from './mediaTools';
+import { FfmpegPaths, findFfmpeg, firstFramePng, makePoster, planGif, planLastFrame, probeMedia, runFfmpeg } from './mediaTools';
 import { GIF_FAMILY } from '../shared/gif';
 import { cleanOrigins } from '../shared/origin';
 import { detectComfyUIProgram, launchComfyUIProgram } from './comfyLauncher';
@@ -131,7 +131,7 @@ import { estimateRun } from '../shared/estimator';
 import { clearTimingStats, insertTiming, listTimingRows } from './timingStats';
 import { isHardpointReachable, openHardpoint } from './hardpointLaunch';
 import { isImageFileName } from '../shared/imageFiles';
-import { Resizer, thumbnailFor } from './thumbnails';
+import { Resizer, isPosterable, limitConcurrency, thumbnailFor } from './thumbnails';
 import { MEDIA_SCHEME, MEDIA_SCHEME_PRIVILEGES, VIDEO_EXTENSIONS, handleMediaRequest, isAllowedMediaPath } from './mediaProtocol';
 import { MediaServer, startMediaServer } from './mediaServer';
 import { applyFavorite, syncFavoriteFiles } from './favorites';
@@ -326,11 +326,19 @@ function cleanIds(ids: unknown): number[] {
 }
 
 /** Shrinks a picture for a Library card with Electron's own image decoder; null when it is unreadable or already small. */
-const resizeForCard: Resizer = async (file, width) => {
+const resizePicture: Resizer = async (file, width) => {
   const image = nativeImage.createFromPath(file);
   if (image.isEmpty() || image.getSize().width <= width) return null;
   return image.resize({ width, quality: 'good' }).toJPEG(85);
 };
+
+/** A frame of a video for its Library card (each one is an ffmpeg run, so only a few at a time); null without ffmpeg. */
+const makeVideoPoster: Resizer = limitConcurrency(3, async (file, width) => {
+  const ff = getFfmpeg();
+  return ff ? makePoster(ff, file, true, width) : null;
+});
+
+const resizeForCard: Resizer = (file, width) => (isPosterable(file) ? makeVideoPoster(file, width) : resizePicture(file, width));
 
 function registerImageProtocol(): void {
   const cacheDir = path.join(app.getPath('userData'), 'thumbnails');

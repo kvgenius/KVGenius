@@ -1396,6 +1396,19 @@ button.copy-button.prompt-tile__copy.prompt-tile__copy--image {
   animation: cycle-fade-in 1.4s ease-in-out;
 }
 
+/* A video card's poster, with the video itself laid over it while it plays (see VideoLayer in CycleMedia). */
+.cycle-video {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cycle-video > video {
+  position: absolute;
+  inset: 0;
+}
+
 /* A video's layer is wrapped in a span (see CycleMedia). */
 span.cycle-under,
 span.cycle-fade {

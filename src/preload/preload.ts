@@ -27,6 +27,11 @@ function thumbUrlFor(filePath: string): string {
   return /\.(png|jpe?g|webp)$/i.test(filePath) && url.startsWith('kvimage://') ? `${url}?w=${CARD_THUMBNAIL_WIDTH}` : url;
 }
 
+/** A still frame of a video for a Library card (made by main on first use, then kept); a 404 if there is none, so the card can fall back to the video. */
+function posterUrlFor(filePath: string): string {
+  return `kvimage://${encodeURIComponent(filePath)}?w=${CARD_THUMBNAIL_WIDTH}`;
+}
+
 const api: KVGeniusAPI = {
   generate: (family: string, params: GenerationParams, estimate?: { totalMs: number | null; generateMs: number | null } | null) =>
     ipcRenderer.invoke('generate', family, params, estimate ?? null),
@@ -72,6 +77,7 @@ const api: KVGeniusAPI = {
   setGenerationFavorite: (id: number, favorite: boolean) => ipcRenderer.invoke('setGenerationFavorite', id, favorite),
   imageUrlFor: (imagePath: string) => mediaUrlFor(imagePath),
   thumbUrlFor: (imagePath: string) => thumbUrlFor(imagePath),
+  posterUrlFor: (videoPath: string) => posterUrlFor(videoPath),
   chooseSourceImage: () => ipcRenderer.invoke('chooseSourceImage'),
   readMaskImage: (filePath: string) => ipcRenderer.invoke('readMaskImage', filePath),
   saveMaskImage: (dataUrl: string) => ipcRenderer.invoke('saveMaskImage', dataUrl),

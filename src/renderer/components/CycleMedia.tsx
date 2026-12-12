@@ -7,6 +7,20 @@ interface Props {
   index: number;
   isVideo: boolean;
   alt: string;
+  /** A video card shows a still frame; the clip itself is only loaded and played while this is true (the pointer is over the card). */
+  playing?: boolean;
+}
+
+/** A video's card layer: its poster, with the real <video> laid over it only while it should play. If no poster can be made
+ * (ffmpeg missing, an unreadable clip) the video is shown as the card's picture, as it always was. */
+function VideoLayer({ file, playing, alt }: { file: string; playing: boolean; alt: string }) {
+  const [noPoster, setNoPoster] = useState(false);
+  return (
+    <span className="cycle-video">
+      {!noPoster && <img src={window.kvgenius.posterUrlFor(file)} alt={alt} loading="lazy" decoding="async" onError={() => setNoPoster(true)} />}
+      {(playing || noPoster) && <GeneratedVideo src={window.kvgenius.imageUrlFor(file)} filePath={file} thumbnail />}
+    </span>
+  );
 }
 
 /** How long a new picture takes to fade in over the one before it (keep in step with `.cycle-fade` in index.css). */
@@ -17,7 +31,7 @@ export const CYCLE_FADE_MS = 1400;
  * crossfades to each new one - the previous picture stays underneath while the next fades in over it,
  * so the card never dips to its background between them. Sized by its card's media box, like a plain <img>.
  */
-export default function CycleMedia({ paths, index, isVideo, alt }: Props) {
+export default function CycleMedia({ paths, index, isVideo, alt, playing = false }: Props) {
   const path = paths[index] ?? paths[0];
   const next = paths.length > 1 ? paths[(index + 1) % paths.length] : null;
 
@@ -36,19 +50,18 @@ export default function CycleMedia({ paths, index, isVideo, alt }: Props) {
 
   // Have the next picture ready, so the swap does not wait on the file.
   useEffect(() => {
-    if (!next || isVideo) return;
+    if (!next) return;
     const preload = new Image();
-    preload.src = window.kvgenius.thumbUrlFor(next);
+    preload.src = isVideo ? window.kvgenius.posterUrlFor(next) : window.kvgenius.thumbUrlFor(next);
   }, [next, isVideo]);
 
   function layer(file: string, className?: string) {
-    const url = isVideo ? window.kvgenius.imageUrlFor(file) : window.kvgenius.thumbUrlFor(file);
     return isVideo ? (
       <span key={file} className={className}>
-        <GeneratedVideo src={url} filePath={file} thumbnail />
+        <VideoLayer file={file} playing={playing} alt={alt} />
       </span>
     ) : (
-      <img key={file} className={className} src={url} alt={alt} loading="lazy" decoding="async" />
+      <img key={file} className={className} src={window.kvgenius.thumbUrlFor(file)} alt={alt} loading="lazy" decoding="async" />
     );
   }
 

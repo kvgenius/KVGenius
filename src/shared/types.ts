@@ -421,6 +421,8 @@ export interface KVGeniusAPI {
   imageUrlFor: (imagePath: string) => string;
   /** Like imageUrlFor, but a small copy for a grid card (full size for a video, a GIF or anything that cannot be shrunk). */
   thumbUrlFor: (imagePath: string) => string;
+  /** A still frame of a video, for a grid card to show instead of loading the clip (404s if none could be made). */
+  posterUrlFor: (videoPath: string) => string;
   /** Opens a native file dialog for picking a video mode's source image.
    * Resolves the chosen local path, or null if cancelled. */
   chooseSourceImage: () => Promise<string | null>;

@@ -67,6 +67,9 @@ export async function handleMediaRequest(
         headers: { 'Content-Type': thumb.mime, 'Content-Length': String(thumb.data.length), 'Cache-Control': 'max-age=31536000' },
       });
     }
+    // A poster that could not be made (no ffmpeg, an unreadable clip): say so, rather than send the whole video where a picture was
+    // asked for - the card then falls back to the video itself.
+    if (VIDEO_EXTENSIONS.includes(path.extname(resolved).toLowerCase())) return new Response('No poster', { status: 404 });
   }
 
   let size: number;
