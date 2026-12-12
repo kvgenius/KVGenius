@@ -5,6 +5,32 @@ import * as path from 'path';
 /** Pictures a Library card can show as a small copy: the still formats (a GIF is animated, so it is served as it is). */
 const THUMBNAIL_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
+/** Videos get a poster instead: one frame, so a card does not have to load and decode the clip itself. */
+const POSTER_EXTENSIONS = new Set(['.mp4', '.webm', '.mov', '.mkv']);
+
+export function isPosterable(file: string): boolean {
+  return POSTER_EXTENSIONS.has(path.extname(file).toLowerCase());
+}
+
+/** Wraps an async job so at most `max` run at once; the rest wait their turn (first come, first served).
+ * Used for posters, where each one is an ffmpeg process and a fresh page of cards would ask for dozens together. */
+export function limitConcurrency<A extends unknown[], R>(max: number, job: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (...args: A) => {
+    if (running >= max) await new Promise<void>((resolve) => waiting.push(resolve));
+    else running++;
+    try {
+      return await job(...args);
+    } finally {
+      // Hand the slot straight to the next in line so a newcomer cannot slip past it.
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
 export const MIN_THUMBNAIL_WIDTH = 64;
 export const MAX_THUMBNAIL_WIDTH = 2048;
 
@@ -13,7 +39,8 @@ export interface Thumbnail {
   mime: string;
 }
 
-/** Makes a JPEG of `file` no wider than `width`, or null when it is already that small or cannot be read (Electron's nativeImage in the app). */
+/** Makes a JPEG of `file` no wider than `width` (for a video: a frame of it), or null when it is already that small or cannot be read
+ * (Electron's nativeImage for pictures, ffmpeg for videos, in the app). */
 export type Resizer = (file: string, width: number) => Promise<Buffer | null>;
 
 /** The width asked for in a `?w=` query, if it is one that may be made. */
@@ -24,7 +51,7 @@ export function thumbnailWidth(query: string | null): number | null {
 }
 
 export function canThumbnail(file: string): boolean {
-  return THUMBNAIL_EXTENSIONS.has(path.extname(file).toLowerCase());
+  return THUMBNAIL_EXTENSIONS.has(path.extname(file).toLowerCase()) || isPosterable(file);
 }
 
 /**

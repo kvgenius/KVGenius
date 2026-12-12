@@ -55,7 +55,7 @@ function CardMedia({ record, isVideo, height, children }: { record: GenerationRe
   const index = useCycleIndex(paths.length, hovered);
   return (
     <div className="library-card__media" style={{ height }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-      <CycleMedia paths={paths} index={index} isVideo={isVideo} alt={record.prompt} />
+      <CycleMedia paths={paths} index={index} isVideo={isVideo} alt={record.prompt} playing={hovered} />
       {isVideo && <span className="library-card__play-badge">▶</span>}
       {children}
     </div>

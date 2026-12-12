@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { thumbnailFor, thumbnailWidth } from './thumbnails';
+import { limitConcurrency, thumbnailFor, thumbnailWidth } from './thumbnails';
 import { handleMediaRequest } from './mediaProtocol';
 
 function setup() {
@@ -72,4 +72,55 @@ test('a ?w= request on the media protocol gets the small copy; without one, or w
 
   const outside = await handleMediaRequest(new Request(`kvimage://${encodeURIComponent(path.join(dir, 'x.png'))}?w=800`), allowed, new Set(), thumb);
   assert.equal(outside.status, 403, 'the folder rule still applies');
+});
+
+test('a video gets a poster, made once and kept; a clip with no poster is a 404, not the whole video', async () => {
+  const { dir, cache } = setup();
+  const clip = path.join(dir, 'out', 'a.mp4');
+  fs.writeFileSync(clip, Buffer.alloc(8000, 3));
+  let made = 0;
+  const poster = async () => {
+    made++;
+    return Buffer.from('frame');
+  };
+  assert.equal((await thumbnailFor(clip, 480, cache, poster))?.data.toString(), 'frame');
+  assert.equal((await thumbnailFor(clip, 480, cache, poster))?.data.toString(), 'frame');
+  assert.equal(made, 1, 'the second ask is served from the cache');
+
+  const allowed = [path.join(dir, 'out')];
+  const url = `kvimage://${encodeURIComponent(clip)}`;
+  const served = await handleMediaRequest(new Request(`${url}?w=480`), allowed, new Set(), (file, width) => thumbnailFor(file, width, cache, poster));
+  assert.equal(served.headers.get('content-type'), 'image/jpeg');
+  const none = await handleMediaRequest(new Request(`${url}?w=480`), allowed, new Set(), async () => null);
+  assert.equal(none.status, 404, 'no poster: the card falls back to the video itself');
+  const whole = await handleMediaRequest(new Request(url), allowed, new Set(), async () => null);
+  assert.equal((await whole.arrayBuffer()).byteLength, 8000, 'a plain request still gets the video');
+});
+
+test('limitConcurrency runs at most that many at once and lets none starve', async () => {
+  let running = 0;
+  let peak = 0;
+  const finished: number[] = [];
+  const job = limitConcurrency(2, async (n: number) => {
+    running++;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running--;
+    finished.push(n);
+    return n * 2;
+  });
+  const results = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => job(n)));
+  assert.deepEqual(results, [2, 4, 6, 8, 10, 12]);
+  assert.equal(peak, 2);
+  assert.equal(finished.length, 6);
+  assert.equal(await job(7), 14, 'still works after the queue has drained');
+});
+
+test('a failing job frees its place', async () => {
+  const job = limitConcurrency(1, async (fail: boolean) => {
+    if (fail) throw new Error('boom');
+    return 'ok';
+  });
+  await assert.rejects(job(true), /boom/);
+  assert.equal(await job(false), 'ok');
 });
