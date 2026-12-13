@@ -90,6 +90,20 @@ implementation here is exactly the kind of drift it exists to prevent.
   favorites a pin date (their creation date). Renderer handlers that favorite
   patch `pinned: true` alongside `favorite`, and announce a `pinned` change so
   Library > Prompts reloads.
+- **Best is the tier above favorite: best ⇒ favorite ⇒ pinned.** `generations.best`
+  (`migrateSchema` adds it). `applyBest` (`favorites.ts`) favorites first (so the
+  file moves into the favorites folder and the item is pinned), then
+  `setGenerationBest(true)`; removing Best leaves a favorite. A best cannot be
+  un-favorited (`setGenerationFavorite(false)` and `applyFavorite(false)` throw, before
+  any file moves) or unpinned until Best is removed; the ☆ and 📌 buttons are
+  disabled on one and `set_item_flags` refuses it up front. Nothing needs a new
+  cleanup rule: cleanup and Trash already spare favorites. A cover is best > favorite >
+  pinned > newest. Library > Output has a 🏆 Best filter next to Favorites
+  (`LibraryListOptions.best`, through `filterSql`, the listings, counts and refs,
+  and the other option objects Output builds); renderer handlers that mark Best
+  patch `{ best, favorite: true, pinned: true }` and announce a `best` change
+  (`generationChanges.ts`). MCP: `set_item_flags` `best`, `list_library` `best`
+  filter, a `best` count per group.
 - **A video keeps its own copy of its source image** (`source_image_path`, files in
   `output/sources`, named by content hash so one picture is stored once - see
   `sourceImages.ts`). The original is only ever uploaded to ComfyUI and may be anywhere
@@ -175,7 +189,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   counts - so paging and counts agree with it. Prompts has its own client-side search; the Trash has none.
 - **Group by prompt is an opt-in filter, not the default view** (`listPromptStacks` in
   `db.ts`). A stack card must take exactly the width `justifyRows` gave it (its stacked edges are box-shadow, no margin): a
-  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is favorite > pinned > newest;
+  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is best > favorite > pinned > newest;
   stacks are ordered and cursor-paged by their newest item (`groupNewestId`), and the
   Library's filters apply to items before they are grouped. Images and videos stack
   separately; trashed items are never in a stack.

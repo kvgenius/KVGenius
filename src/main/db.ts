@@ -90,6 +90,10 @@ function migrateSchema(db: DatabaseSync): void {
   if (!columns.some((c) => c.name === 'favorite')) {
     db.exec('ALTER TABLE generations ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;');
   }
+  // Best: the top tier, above favorite (a best is always a favorite, and so always pinned).
+  if (!columns.some((c) => c.name === 'best')) {
+    db.exec('ALTER TABLE generations ADD COLUMN best INTEGER NOT NULL DEFAULT 0;');
+  }
   // A workspace names the folder its files live in (see workspaceFolders.ts); older ones are given one by assignWorkspaceFolders.
   const workspaceColumns = db.prepare('PRAGMA table_info(workspaces)').all() as unknown as ColumnInfo[];
   if (workspaceColumns.length > 0 && !workspaceColumns.some((c) => c.name === 'folder')) {
@@ -302,6 +306,7 @@ interface GenerationRow {
   model_family: string;
   image_path: string;
   favorite: number;
+  best: number;
   workspace_id: number;
   pinned_at: string | null;
   source_image_path: string | null;
@@ -348,6 +353,7 @@ function rowToRecord(row: GenerationRow): GenerationRecord {
     modelFamily: row.model_family,
     imagePath: row.image_path,
     favorite: row.favorite === 1,
+    best: row.best === 1,
     workspaceId: row.workspace_id,
     pinned: row.pinned_at !== null,
     sourceImagePath: row.source_image_path,
@@ -444,6 +450,7 @@ export function insertGeneration(
     modelFamily,
     imagePath,
     favorite: false,
+    best: false,
     workspaceId,
     pinned: false,
     sourceImagePath,
@@ -522,9 +529,10 @@ export function searchCondition(search: string | undefined): { sql: string; para
 
 /** The Library's filters as SQL: only the given workspace's items, anything in the Trash always left out,
  * and favorites only on request. The id is checked to be a whole number, so it is safe to write into the query. */
-function filterSql(favoritesOnly: boolean, workspaceId: number): string {
+function filterSql(favoritesOnly: boolean, workspaceId: number, bestOnly = false): string {
   const workspace = Number.isInteger(workspaceId) ? workspaceId : -1;
-  return `AND workspace_id = ${workspace} AND trashed_at IS NULL ` + (favoritesOnly ? 'AND favorite = 1 ' : '');
+  // Best is the tier above favorite, so "best only" is narrower than "favorites only" and needs no favorite check of its own.
+  return `AND workspace_id = ${workspace} AND trashed_at IS NULL ` + (bestOnly ? 'AND best = 1 ' : favoritesOnly ? 'AND favorite = 1 ' : '');
 }
 
 /** Narrows a listing to the items whose prompt is exactly `prompt` (what opening a stack shows). */
@@ -537,7 +545,7 @@ const STACK_PREVIEW_LIMIT = 12;
 
 /**
  * One cover per distinct prompt, newest stack first. Items whose prompt is exactly the same (not
- * similar - exactly) collapse into a stack; the cover is a favorite if there is one (the higher tier), else a
+ * similar - exactly) collapse into a stack; the cover is the best item if there is one, else a favorite, else a
  * pinned item, else the newest, and carries how many items the stack holds. Stacks are ordered and paged
  * by their newest item (`beforeNewest` is the previous page's last `groupNewestId`), so a stack with an
  * old pinned cover still sits where its latest generation puts it. The Library's filters apply to the
@@ -560,7 +568,7 @@ function listPromptStacks(
          SELECT *,
            COUNT(*) OVER (PARTITION BY prompt) AS group_count,
            MAX(id) OVER (PARTITION BY prompt) AS group_newest,
-           ROW_NUMBER() OVER (PARTITION BY prompt ORDER BY favorite DESC, (pinned_at IS NOT NULL) DESC, id DESC) AS rn
+           ROW_NUMBER() OVER (PARTITION BY prompt ORDER BY best DESC, favorite DESC, (pinned_at IS NOT NULL) DESC, id DESC) AS rn
          FROM generations WHERE ${where}
        ) g LEFT JOIN timing_stats t ON t.id = g.timing_id
        WHERE g.rn = 1 ${beforeNewest === null ? '' : 'AND g.group_newest < ?'}
@@ -613,14 +621,14 @@ export function listGenerations(
   if (options.grouped && prompt.sql === '') {
     return listPromptStacks(
       db,
-      `${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${filterSql(favoritesOnly, workspaceId)}`,
+      `${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${filterSql(favoritesOnly, workspaceId, options.best === true)}`,
       [...condition.params, ...ext.params, ...origin.params, ...search.params, ...style.params],
       limit,
       beforeId
     );
   }
 
-  const cursor = ext.sql + origin.sql + search.sql + style.sql + prompt.sql + (beforeId === null ? '' : 'AND g.id < ? ') + filterSql(favoritesOnly, workspaceId);
+  const cursor = ext.sql + origin.sql + search.sql + style.sql + prompt.sql + (beforeId === null ? '' : 'AND g.id < ? ') + filterSql(favoritesOnly, workspaceId, options.best === true);
   const params: (string | number)[] = [...condition.params, ...ext.params, ...origin.params, ...search.params, ...style.params, ...prompt.params];
   if (beforeId !== null) params.push(beforeId);
   params.push(limit);
@@ -647,10 +655,10 @@ export function listGenerationRefs(
   const style = styleCondition(kind === 'image' ? options.styles : undefined);
   const rows = db
     .prepare(
-      `SELECT id, image_path, favorite, pinned_at IS NOT NULL AS pinned FROM generations WHERE ${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${prompt.sql}${filterSql(favoritesOnly, workspaceId)} ORDER BY id DESC`
+      `SELECT id, image_path, favorite, best, pinned_at IS NOT NULL AS pinned FROM generations WHERE ${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${prompt.sql}${filterSql(favoritesOnly, workspaceId, options.best === true)} ORDER BY id DESC`
     )
-    .all(...condition.params, ...ext.params, ...origin.params, ...search.params, ...style.params, ...prompt.params) as unknown as { id: number; image_path: string; favorite: number; pinned: number }[];
-  return rows.map((r) => ({ id: r.id, imagePath: r.image_path, favorite: r.favorite === 1, pinned: r.pinned === 1 }));
+    .all(...condition.params, ...ext.params, ...origin.params, ...search.params, ...style.params, ...prompt.params) as unknown as { id: number; image_path: string; favorite: number; best: number; pinned: number }[];
+  return rows.map((r) => ({ id: r.id, imagePath: r.image_path, favorite: r.favorite === 1, best: r.best === 1, pinned: r.pinned === 1 }));
 }
 
 export function countGenerations(
@@ -672,7 +680,7 @@ export function countGenerations(
     const style = styleCondition(kind === 'image' ? options.styles : undefined);
     const row = db
       .prepare(
-        `SELECT ${grouped ? 'COUNT(DISTINCT prompt)' : 'COUNT(*)'} AS n FROM generations WHERE ${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${prompt.sql}${filterSql(favoritesOnly, workspaceId)}`
+        `SELECT ${grouped ? 'COUNT(DISTINCT prompt)' : 'COUNT(*)'} AS n FROM generations WHERE ${condition.sql} ${ext.sql}${origin.sql}${search.sql}${style.sql}${prompt.sql}${filterSql(favoritesOnly, workspaceId, options.best === true)}`
       )
       .get(...condition.params, ...ext.params, ...origin.params, ...search.params, ...style.params, ...prompt.params) as unknown as { n: number };
     return row.n;
@@ -756,9 +764,14 @@ export function moveLegacyOutput(
  *
  * Favorite is the higher of two tiers: a favorite is always pinned too (so it shows under Library >
  * Prompts without a second click). Favoriting pins the item, keeping its pin date if it already had
- * one; un-favoriting leaves the pin as it was, so it drops back to a plain pin.
+ * one; un-favoriting leaves the pin as it was, so it drops back to a plain pin. Best is the tier above: a best
+ * is always a favorite, so it cannot be un-favorited until its Best is removed.
  */
 export function setGenerationFavorite(db: DatabaseSync, id: number, favorite: boolean, newImagePath?: string): void {
+  if (!favorite) {
+    const row = db.prepare('SELECT best FROM generations WHERE id = ?').get(id) as unknown as { best: number } | undefined;
+    if (row?.best === 1) throw new Error('A best is always a favorite. Remove its Best first to un-favorite it.');
+  }
   const pinnedAt = favorite ? 'COALESCE(pinned_at, ?)' : 'pinned_at';
   const now = new Date().toISOString();
   if (newImagePath === undefined) {
@@ -770,6 +783,19 @@ export function setGenerationFavorite(db: DatabaseSync, id: number, favorite: bo
     if (favorite) db.prepare(sql).run(1, newImagePath, now, id);
     else db.prepare(sql).run(0, newImagePath, id);
   }
+}
+
+/**
+ * Marks a generation as one of the very best (the top tier), or takes the mark off. Only the flag changes here:
+ * a best is also a favorite (whose file lives in the favorites folder), so make it one first - `applyBest`
+ * in favorites.ts does that, moving the file. Removing Best leaves it a favorite.
+ */
+export function setGenerationBest(db: DatabaseSync, id: number, best: boolean): void {
+  if (best) {
+    const row = db.prepare('SELECT favorite FROM generations WHERE id = ?').get(id) as unknown as { favorite: number } | undefined;
+    if (row?.favorite !== 1) throw new Error('A best is always a favorite. Favorite it first.');
+  }
+  db.prepare('UPDATE generations SET best = ? WHERE id = ?').run(best ? 1 : 0, id);
 }
 
 /** Pins a generation as a representative example of its prompt (shown under Library > Prompts), or

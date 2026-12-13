@@ -12,11 +12,19 @@ export function pinTitle(record: Pick<GenerationRecord, 'pinned' | 'favorite'>):
   return record.pinned ? 'Unpin - remove this from Library > Prompts' : 'Pin as the example of this prompt, shown under Library > Prompts';
 }
 
-/** The tooltip for a ☆ Favorite button. */
-export function favoriteTitle(record: Pick<GenerationRecord, 'favorite'>): string {
+/** The tooltip for a ☆ Favorite button. A best is always a favorite, so its favorite cannot be removed on its own. */
+export function favoriteTitle(record: Pick<GenerationRecord, 'favorite' | 'best'>): string {
+  if (record.best) return 'A best is always a favorite - remove its Best first to un-favorite it';
   return record.favorite
     ? 'Remove from favorites (it stays pinned)'
     : 'A favorite is a keeper: it moves to the favorites folder and is pinned under Library > Prompts too';
+}
+
+/** The tooltip for a 🏆 Best button. */
+export function bestTitle(record: Pick<GenerationRecord, 'best'>): string {
+  return record.best
+    ? 'Remove Best (it stays a favorite)'
+    : 'Mark as one of your very best: the top tier above favorite. It is a favorite and pinned too, and easy to find with the Best filter in Library > Output';
 }
 
 /** What to tell the user after a pin, given how many pinned items now share the prompt (0 = unpinned). */

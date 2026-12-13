@@ -197,11 +197,12 @@ export const TOOLS: ToolDefinition[] = [
         batch: batchProp,
         favorite: { type: 'boolean', description: 'true: only favorites; false: only items not favorited. Applies to generated items (imports and assemblies have no flags and are left out when this is given).' },
         pinned: { type: 'boolean', description: 'true: only pinned items; false: only unpinned ones. Same scope as `favorite`.' },
+        best: { type: 'boolean', description: 'true: only items marked Best (the top tier, above favorite); false: only items not marked Best. Same scope as `favorite`.' },
         group_by: {
           type: 'string',
           enum: ['prompt', 'batch'],
           description:
-            'Instead of items, return groups: "prompt" collects generated items with exactly the same prompt (the candidates for one page, say), "batch" collects by batch label. Each group has its count, how many are favorites / pinned, a `cover` item (a favorite, else a pinned one, else the newest), and `item_ids` (newest first, up to 200). The other filters apply to items first. `limit` then counts groups.',
+            'Instead of items, return groups: "prompt" collects generated items with exactly the same prompt (the candidates for one page, say), "batch" collects by batch label. Each group has its count, how many are best / favorites / pinned, a `cover` item (the best one, else a favorite, else a pinned one, else the newest), and `item_ids` (newest first, up to 200). The other filters apply to items first. `limit` then counts groups.',
         },
         limit: { type: 'integer', description: 'Default 50, max 200 (items, or groups with group_by).' },
         workspace: workspaceProp('Only items in that workspace (without it, items from every workspace you can use are listed).'),
@@ -224,13 +225,14 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: 'set_item_flags',
     description:
-      'Favorites and/or pins generated library items, up to 200 ids at once (all checked first; a bad id changes nothing). Two tiers: a pin marks the picture that stands for its prompt (the example of a look); a favorite is the higher tier, the keeper you picked out of the candidates, and is always pinned too (favoriting pins it; a favorite cannot be unpinned until it is un-favorited, which leaves it pinned). Both are shown on every item and usable as filters and for group_by in list_library. Only generated items (gen-N) have these flags. Favoriting moves the picture\'s file into the favorites folder, so read the new `path` from the result.',
+      'Pins, favorites and/or marks Best on generated library items, up to 200 ids at once (all checked first; a bad id changes nothing). Three tiers, each including the one below: a pin marks the picture that stands for its prompt (the example of a look); a favorite is the keeper you picked out of the candidates, and is always pinned too; Best is the top tier, kept for the very best pictures, and is always a favorite (and so pinned). Setting a higher tier sets the ones below it. Removing one leaves the ones below it (un-Best leaves a favorite, un-favorite leaves a pin), and a tier cannot be removed while a higher one is still set on the item. All three are shown on every item and usable as filters and for group_by in list_library. Only generated items (gen-N) have these flags. Favoriting (and so marking Best) moves the picture\'s file into the favorites folder, so read the new `path` from the result.',
     inputSchema: {
       type: 'object',
       properties: {
         item_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 200, description: 'Library item ids such as "gen-12".' },
         favorite: { type: 'boolean', description: 'true to favorite (this pins it too), false to remove the favorite (it stays pinned). Leave out to leave it as it is.' },
         pinned: { type: 'boolean', description: 'true to pin, false to unpin. Leave out to leave it as it is.' },
+        best: { type: 'boolean', description: 'true to mark Best (this favorites and pins it too), false to remove Best (it stays a favorite). Leave out to leave it as it is.' },
       },
       required: ['item_ids'],
     },

@@ -70,6 +70,8 @@ export interface GenerationRecord {
   modelFamily: string;
   imagePath: string;
   favorite: boolean;
+  /** The top tier, above favorite: one of the very best. A best is always a favorite (and so pinned). */
+  best: boolean;
   /** The workspace this item belongs to (see shared/workspaces.ts). */
   workspaceId: number;
   /** Marked as the representative example of its prompt - these make up Library > Prompts. */
@@ -123,6 +125,8 @@ export interface LibraryListOptions {
   origins?: OriginKind[];
   /** Only pictures made with any of these styles or elements (see styleTags); none or empty = all. Videos are not filtered by it. */
   styles?: string[];
+  /** Only items marked Best (the top tier, above favorite). */
+  best?: boolean;
   /** Counts only: the origin filter of each tab, since each tab keeps its own. Used in place of `origins`
    * for a kind that has an entry. */
   originsByKind?: Partial<Record<GenerationKind, OriginKind[]>>;
@@ -219,6 +223,7 @@ export interface GenerationRef {
   id: number;
   imagePath: string;
   favorite: boolean;
+  best: boolean;
   pinned: boolean;
 }
 
@@ -418,6 +423,9 @@ export interface KVGeniusAPI {
   /** Favoriting moves the output file into a `favorites` subfolder (and unfavoriting moves it back),
    * so this returns the file's - possibly new - path. */
   setGenerationFavorite: (id: number, favorite: boolean) => Promise<{ imagePath: string }>;
+  /** Marks or unmarks Best, the tier above favorite: marking also favorites (moving the file, hence the path) and pins; unmarking
+   * leaves it a favorite. A best cannot be un-favorited (that call throws) until its Best is removed. */
+  setGenerationBest: (id: number, best: boolean) => Promise<{ imagePath: string }>;
   imageUrlFor: (imagePath: string) => string;
   /** Like imageUrlFor, but a small copy for a grid card (full size for a video, a GIF or anything that cannot be shrunk). */
   thumbUrlFor: (imagePath: string) => string;

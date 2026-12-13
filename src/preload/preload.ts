@@ -75,6 +75,7 @@ const api: KVGeniusAPI = {
   getFileSize: (imagePath: string) => ipcRenderer.invoke('getFileSize', imagePath),
   exportGenerations: (imagePaths: string[]) => ipcRenderer.invoke('exportGenerations', imagePaths),
   setGenerationFavorite: (id: number, favorite: boolean) => ipcRenderer.invoke('setGenerationFavorite', id, favorite),
+  setGenerationBest: (id: number, best: boolean) => ipcRenderer.invoke('setGenerationBest', id, best),
   imageUrlFor: (imagePath: string) => mediaUrlFor(imagePath),
   thumbUrlFor: (imagePath: string) => thumbUrlFor(imagePath),
   posterUrlFor: (videoPath: string) => posterUrlFor(videoPath),

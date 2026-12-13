@@ -923,7 +923,7 @@ export default function Generate({
   // image pointing at it follows; a delete took it out of the Library (the queue's own jobs were
   // already updated by the bar's handler).
   useGenerationChanges((change) => {
-    if (change.kind === 'favorite') {
+    if (change.kind === 'favorite' || change.kind === 'best') {
       setSourceImagePath((current) => (current === change.oldPath ? change.imagePath : current));
       setSourceVideoPath((current) => (current === change.oldPath ? change.imagePath : current));
     } else if (change.kind === 'trashed') {
@@ -940,6 +940,20 @@ export default function Generate({
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
       // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
       queue.updateRecord(record.id, favorite ? { favorite, pinned: true } : { favorite });
+      queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
+      setSourceImagePath((current) => (current === record.imagePath ? imagePath : current));
+      setSourceVideoPath((current) => (current === record.imagePath ? imagePath : current));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Marks (or unmarks) a result Best, the tier above favorite. Marking also favorites and pins it, which moves the file. */
+  async function handleToggleBest(record: GenerationRecord) {
+    const best = !record.best;
+    try {
+      const { imagePath } = await window.kvgenius.setGenerationBest(record.id, best);
+      queue.updateRecord(record.id, best ? { best, favorite: true, pinned: true } : { best });
       queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
       setSourceImagePath((current) => (current === record.imagePath ? imagePath : current));
       setSourceVideoPath((current) => (current === record.imagePath ? imagePath : current));
@@ -1721,6 +1735,7 @@ export default function Generate({
             onDelete={handleDeleteResult}
             onToggleFavorite={handleToggleFavorite}
             onTogglePinned={handleTogglePinned}
+            onToggleBest={handleToggleBest}
             onConvertToVideo={handleConvertToVideo}
             onConvertToImage={handleConvertToImage}
             onCancelJob={queue.cancelJob}

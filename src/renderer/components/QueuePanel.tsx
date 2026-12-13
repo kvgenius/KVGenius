@@ -7,7 +7,7 @@ import { keptFilesOf, useMissingSources } from '../hooks/useMissingSources';
 import { videoQualityFromCfg } from '../../shared/videoQuality';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { formatDuration } from '../utils/format';
-import { pinTitle } from '../utils/library';
+import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
 import { describeProgress } from '../utils/progressModel';
 import { framesToSeconds } from '../utils/video';
 import ExpandButton from './Lightbox';
@@ -36,6 +36,7 @@ interface Props {
   notice: string | null;
   onToggleFavorite: (record: GenerationRecord) => void;
   onTogglePinned: (record: GenerationRecord) => void;
+  onToggleBest: (record: GenerationRecord) => void;
   /** Move a finished result to the Trash. */
   onDelete: (record: GenerationRecord) => void;
   /** Pull a completed result's exact prompt and settings back into the form. */
@@ -116,6 +117,7 @@ export default function QueuePanel({
   onOpenDetails,
   onToggleFavorite,
   onTogglePinned,
+  onToggleBest,
   onDelete,
   onRerack,
 }: Props) {
@@ -397,7 +399,8 @@ export default function QueuePanel({
                         type="button"
                         className={`library-card__fav${job.record.favorite ? ' library-card__fav--on' : ''}`}
                         onClick={() => onToggleFavorite(job.record)}
-                        title={job.record.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                        disabled={job.record.best}
+                        title={favoriteTitle(job.record)}
                       >
                         {job.record.favorite ? '★' : '☆'}
                       </button>
@@ -436,6 +439,14 @@ export default function QueuePanel({
                         title={pinTitle(job.record)}
                       >
                         📌
+                      </button>
+                      <button
+                        type="button"
+                        className={`queue-done__icon${job.record.best ? ' queue-done__icon--on' : ''}`}
+                        onClick={() => onToggleBest(job.record)}
+                        title={bestTitle(job.record)}
+                      >
+                        🏆
                       </button>
                       <button
                         type="button"

@@ -5,13 +5,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  countGenerations,
   countPinnedWithPrompt,
   getGenerationById,
   initDatabase,
   insertGeneration,
   listGenerationRefs,
+  listGenerations,
   listPinnedGenerations,
   migrateSavedPrompts,
+  setGenerationBest,
   setGenerationFavorite,
   setGenerationPinned,
 } from './db';
@@ -84,6 +87,75 @@ test('a favorite cannot be unpinned until it is un-favorited', () => {
   setGenerationFavorite(db, a.id, false);
   setGenerationPinned(db, a.id, false);
   assert.equal(getGenerationById(db, a.id)?.pinned, false);
+});
+
+test('Best needs a favorite, and removing Best leaves the favorite (and its pin)', () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+  assert.equal(a.best, false);
+  assert.throws(() => setGenerationBest(db, a.id, true), /Favorite it first/);
+  assert.equal(getGenerationById(db, a.id)?.best, false);
+
+  setGenerationFavorite(db, a.id, true);
+  setGenerationBest(db, a.id, true);
+  const best = getGenerationById(db, a.id);
+  assert.deepEqual([best?.best, best?.favorite, best?.pinned], [true, true, true]);
+
+  setGenerationBest(db, a.id, false);
+  const after = getGenerationById(db, a.id);
+  assert.deepEqual([after?.best, after?.favorite, after?.pinned], [false, true, true]);
+});
+
+test('a best cannot be un-favorited or unpinned until its Best is removed', () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+  setGenerationFavorite(db, a.id, true);
+  setGenerationBest(db, a.id, true);
+  assert.throws(() => setGenerationFavorite(db, a.id, false), /always a favorite/);
+  assert.throws(() => setGenerationPinned(db, a.id, false), /always pinned/);
+  assert.deepEqual([getGenerationById(db, a.id)?.best, getGenerationById(db, a.id)?.favorite], [true, true]);
+
+  setGenerationBest(db, a.id, false);
+  setGenerationFavorite(db, a.id, false);
+  assert.equal(getGenerationById(db, a.id)?.favorite, false);
+});
+
+test('the Best-only listing and count, and refs, carry only the best items', () => {
+  const db = initDatabase(':memory:');
+  const a = insertGeneration(db, params('a'), 'z-image', '/out/a.png');
+  const b = insertGeneration(db, params('b', 2), 'z-image', '/out/b.png');
+  insertGeneration(db, params('c', 3), 'z-image', '/out/c.png');
+  setGenerationFavorite(db, a.id, true);
+  setGenerationFavorite(db, b.id, true);
+  setGenerationBest(db, b.id, true);
+
+  assert.deepEqual(listGenerations(db, [], 'image', 10, null, false, 1, null, { best: true }).map((r) => r.id), [b.id]);
+  assert.deepEqual(listGenerations(db, [], 'image', 10, null, true, 1).map((r) => r.id), [b.id, a.id]);
+  assert.equal(countGenerations(db, [], false, 1, null, { best: true }).image, 1);
+  assert.deepEqual(listGenerationRefs(db, [], 'image', false, 1, null, { best: true }).map((r) => [r.id, r.best]), [[b.id, true]]);
+  assert.deepEqual(listGenerationRefs(db, [], 'image', true, 1).map((r) => [r.id, r.best]), [[b.id, true], [a.id, false]]);
+});
+
+test('a stack of one prompt is covered by its best, then a favorite, then a pin', () => {
+  const db = initDatabase(':memory:');
+  const pin = insertGeneration(db, params('same', 1), 'z-image', '/out/p.png');
+  const fav = insertGeneration(db, params('same', 2), 'z-image', '/out/f.png');
+  const best = insertGeneration(db, params('same', 3), 'z-image', '/out/b.png');
+  const newest = insertGeneration(db, params('same', 4), 'z-image', '/out/n.png');
+  setGenerationPinned(db, pin.id, true);
+  setGenerationFavorite(db, fav.id, true);
+  setGenerationFavorite(db, best.id, true);
+  setGenerationBest(db, best.id, true);
+
+  const stacks = listGenerations(db, [], 'image', 10, null, false, 1, null, { grouped: true });
+  assert.equal(stacks.length, 1);
+  assert.equal(stacks[0].id, best.id);
+  assert.notEqual(stacks[0].id, newest.id);
+
+  setGenerationBest(db, best.id, false);
+  assert.equal(listGenerations(db, [], 'image', 10, null, false, 1, null, { grouped: true })[0].id, best.id, 'the newest favorite takes over');
+  setGenerationFavorite(db, best.id, false);
+  assert.equal(listGenerations(db, [], 'image', 10, null, false, 1, null, { grouped: true })[0].id, fav.id);
 });
 
 test('favorites from before favorites implied a pin get one when the database opens', () => {
