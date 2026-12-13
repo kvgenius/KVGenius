@@ -6,6 +6,8 @@ export type GenerationChange =
   /** Favoriting moves the file, so the new path comes along. */
   | { kind: 'favorite'; id: number; favorite: boolean; oldPath: string; imagePath: string }
   | { kind: 'pinned'; id: number; pinned: boolean }
+  /** Marked or unmarked Best. Marking also favorites (so the file may have moved: `imagePath` is where it is now) and pins. */
+  | { kind: 'best'; id: number; best: boolean; oldPath: string; imagePath: string }
   /** Moved to the Trash: it has left the Library. */
   | { kind: 'trashed'; id: number; imagePath: string }
   /** A new item was made from another (a GIF from a video). */

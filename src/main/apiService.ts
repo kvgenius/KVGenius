@@ -20,7 +20,7 @@ import { PromptStyle, combinePrompt, extraWording, styleLabel } from '../shared/
 import { resolveLoras } from '../shared/loras';
 import { findStyleByName, listStyles } from './styles';
 import { GroupBy, importPathInWorkspaces, ItemKind, ItemOrigin, ItemView, getItem, groupItems, kindForExtension, listItems, parseItemId, upsertImport } from './library';
-import { setGenerationPinned } from './db';
+import { setGenerationBest, setGenerationPinned } from './db';
 import { DEFAULT_WORKSPACE_ID, listWorkspaces } from './workspaces';
 
 /** A problem with the request itself (or the machine's state), reported to the client as-is. */
@@ -706,6 +706,7 @@ export class ApiService {
       excludeWorkspaceIds: this.hiddenIds(),
       favorite: args.favorite === undefined || args.favorite === null ? undefined : optBool(args, 'favorite', false),
       pinned: args.pinned === undefined || args.pinned === null ? undefined : optBool(args, 'pinned', false),
+      best: args.best === undefined || args.best === null ? undefined : optBool(args, 'best', false),
     };
     const by = optEnum<GroupBy>(args, 'group_by', ['prompt', 'batch']);
     if (by) {
@@ -720,6 +721,7 @@ export class ApiService {
           count: g.count,
           favorites: g.favorites,
           pinned: g.pinned,
+          best: g.best,
           cover: g.cover,
           item_ids: g.itemIds,
           item_ids_truncated: g.count > g.itemIds.length,
@@ -730,33 +732,49 @@ export class ApiService {
     return { count: items.length, items };
   }
 
-  /** Favorites / pins generated items, several at a time. A favorite is the higher tier and is always pinned too. All ids are checked first, so a bad one changes nothing. */
+  /**
+   * Pins / favorites / marks Best on generated items, several at a time. The tiers include each other: a best is always a
+   * favorite, a favorite is always pinned. All ids are checked first, so a bad one (or a combination the tiers forbid) changes nothing.
+   */
   private setItemFlags(args: Args) {
     const raw = args.item_ids;
     if (!Array.isArray(raw) || raw.length === 0 || raw.some((id) => typeof id !== 'string' || id.trim() === '')) fail('"item_ids" must be a non-empty list of item ids.');
     if (raw.length > 200) fail('"item_ids" can hold at most 200 ids.');
     const favorite = args.favorite === undefined || args.favorite === null ? undefined : optBool(args, 'favorite', false);
     const pinned = args.pinned === undefined || args.pinned === null ? undefined : optBool(args, 'pinned', false);
-    if (favorite === undefined && pinned === undefined) fail('Give `favorite` and/or `pinned` (true or false).');
+    const best = args.best === undefined || args.best === null ? undefined : optBool(args, 'best', false);
+    if (favorite === undefined && pinned === undefined && best === undefined) fail('Give `favorite`, `pinned` and/or `best` (true or false).');
     const ids = [...new Set((raw as string[]).map((id) => id.trim()))];
     const generations = ids.map((id) => {
       const item = this.item(id);
       if (!item) throw new ApiError('not_found', `No library item ${id}.`);
       const ref = parseItemId(id);
       if (!ref || ref.table !== 'gen') fail(`${id} is an imported or assembled file: only generated items (ids like "gen-12") can be favorited or pinned.`);
-      // A favorite is always pinned (favoriting pins it), so "unpin" only makes sense for something that ends up not a favorite.
-      if (pinned === false && (favorite ?? item.favorite)) fail(`${id} is (or would be) a favorite, and a favorite is always pinned: set \`favorite\` to false with it, or leave \`pinned\` alone.`);
+      // The tiers include each other (best > favorite > pinned), so work out where this item would end up and refuse a combination
+      // that cannot exist, naming the fix. Nothing has been changed yet.
+      const endsBest = best ?? item.best ?? false;
+      const endsFavorite = endsBest || (favorite ?? item.favorite ?? false);
+      if (best === true && favorite === false) fail(`${id}: Best includes favorite, so \`best\` true and \`favorite\` false cannot go together.`);
+      if (favorite === false && endsBest) fail(`${id} is (or would be) Best, and a best is always a favorite: set \`best\` to false with it, or leave \`favorite\` alone.`);
+      if (pinned === false && endsFavorite) fail(`${id} is (or would be) a favorite or Best, and those are always pinned: remove them with it, or leave \`pinned\` alone.`);
       return { item, generationId: ref.n };
     });
     for (const { generationId } of generations) {
+      // Order matters: Best comes off before un-favoriting (a best cannot be un-favorited), and the favorite (which moves the
+      // file) is made before Best is marked.
+      if (best === false) setGenerationBest(this.deps.db, generationId, false);
       if (favorite !== undefined) this.deps.setFavorite(generationId, favorite);
+      if (best === true) {
+        this.deps.setFavorite(generationId, true);
+        setGenerationBest(this.deps.db, generationId, true);
+      }
       if (pinned !== undefined) setGenerationPinned(this.deps.db, generationId, pinned);
     }
     const items = generations.map(({ item }) => this.item(item.id) as ItemView);
     return {
       updated: items.length,
       items,
-      note: favorite === undefined ? undefined : 'Favoriting moves a picture\'s file into the favorites folder (and un-favoriting moves it back): use the `path` in these results, not an earlier one.',
+      note: favorite === undefined && best !== true ? undefined : 'Favoriting (and so marking Best) moves a picture\'s file into the favorites folder (and un-favoriting moves it back): use the `path` in these results, not an earlier one.',
     };
   }
 

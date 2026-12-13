@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DatabaseSync } from 'node:sqlite';
-import { getGenerationById, listFavoriteIds, setGenerationFavorite } from './db';
+import { getGenerationById, listFavoriteIds, setGenerationBest, setGenerationFavorite } from './db';
 import { GIF_FAMILY } from '../shared/gif';
 
 /** Favorited output is kept in this subfolder of the images / videos / gifs folder, so it can be picked
@@ -61,6 +61,8 @@ export function applyFavorite(
 ): { imagePath: string } {
   const record = getGenerationById(db, id);
   if (!record) throw new Error('That generation no longer exists.');
+  // Checked before the file moves: a best is always a favorite.
+  if (!favorite && record.best) throw new Error('A best is always a favorite. Remove its Best first to un-favorite it.');
   // Each workspace has its own images / videos / gifs folders, and a favorite stays inside its own.
   const dirs = typeof dirsFor === 'function' ? dirsFor(record.workspaceId) : dirsFor;
 
@@ -81,6 +83,29 @@ export function applyFavorite(
     throw err;
   }
   return { imagePath: newPath };
+}
+
+/**
+ * Marks a generation as best (or removes the mark). Best is the tier above favorite, so making one best first
+ * favorites it (which moves its file into the favorites folder and pins it) and then sets the flag; removing Best
+ * leaves it a favorite and the file where it is.
+ */
+export function applyBest(
+  db: DatabaseSync,
+  id: number,
+  best: boolean,
+  dirsFor: OutputDirs | ((workspaceId: number) => OutputDirs),
+  videoFamilies: string[]
+): { imagePath: string } {
+  if (!best) {
+    const record = getGenerationById(db, id);
+    if (!record) throw new Error('That generation no longer exists.');
+    setGenerationBest(db, id, false);
+    return { imagePath: record.imagePath };
+  }
+  const { imagePath } = applyFavorite(db, id, true, dirsFor, videoFamilies);
+  setGenerationBest(db, id, true);
+  return { imagePath };
 }
 
 /** Startup tidy-up: files of already-favorited generations (favorited before this folder existed)

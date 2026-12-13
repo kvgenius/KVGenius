@@ -276,6 +276,10 @@ tool that writes a file to a path the client names.
 assemblies have no flags). `set_item_flags` (`item_ids` up to 200, `favorite` and/or `pinned`, true or false)
 sets them. A favorite is the higher tier and is always pinned: favoriting pins too, un-favoriting leaves
 the pin, and `pinned: false` on something that is (or would still be) a favorite is `invalid_argument`.
+`best` is the tier above that: `best: true` favorites and pins too, `best: false` leaves a favorite, and
+`favorite: false` (or `pinned: false`) on something that is (or would still be) Best is `invalid_argument`
+(`best: false` together with `favorite: false` is fine). `list_library` also takes `best`, and each group
+reports a `best` count; its cover is best > favorite > pinned > newest.
 All ids are checked first (unknown / app-made ids look nonexistent, an `imp-N` is
 `invalid_argument`), so a bad id changes nothing. Favoriting does what the app does - the file moves into the
 `favorites` folder and back (`applyFavorite`, wired in `main.ts` as `setFavorite`) - so the result's `path`

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FAMILY_KIND, GenerationRecord } from '../../shared/types';
 import { Pick, answer, answered, currentPair, isDone, questionsLeft, startTournament, undo, winner } from '../../shared/tournament';
-import { pinTitle } from '../utils/library';
+import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
 import CopyButton from './CopyButton';
 import GeneratedVideo from './GeneratedVideo';
 
@@ -124,6 +124,19 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
     }
   }
 
+  async function handleToggleBest(id: number) {
+    const record = get(id);
+    setError(null);
+    try {
+      const { imagePath } = await window.kvgenius.setGenerationBest(id, !record.best);
+      // Marking Best also favorites and pins it; removing Best leaves it a favorite.
+      patch(id, { best: !record.best, imagePath, ...(record.best ? {} : { favorite: true, pinned: true }) });
+      changed.current = true;
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function handleTogglePinned(id: number) {
     const record = get(id);
     setError(null);
@@ -232,7 +245,10 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
           <div className="compare__actions">
             {bestRecord && (
               <>
-                <button type="button" onClick={() => handleToggleFavorite(bestRecord.id)}>
+                <button type="button" className={bestRecord.best ? 'primary' : undefined} onClick={() => handleToggleBest(bestRecord.id)} title={bestTitle(bestRecord)}>
+                  {bestRecord.best ? '🏆 Best' : '🏆 Mark best'}
+                </button>
+                <button type="button" onClick={() => handleToggleFavorite(bestRecord.id)} disabled={bestRecord.best} title={favoriteTitle(bestRecord)}>
                   {bestRecord.favorite ? '★ Favorited' : '☆ Favorite it'}
                 </button>
                 <button type="button" onClick={() => handleTogglePinned(bestRecord.id)} disabled={bestRecord.favorite} title={pinTitle(bestRecord)}>

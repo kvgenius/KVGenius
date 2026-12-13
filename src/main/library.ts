@@ -46,6 +46,8 @@ export interface ItemView {
   /** Generated items only: kept as a favorite (its file lives in the favorites folder) / pinned as the example of its prompt. */
   favorite?: boolean;
   pinned?: boolean;
+  /** The top tier: one of the very best. A best is always a favorite, and so pinned. */
+  best?: boolean;
 }
 
 export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
@@ -79,6 +81,7 @@ interface GenRow {
   created_at: string;
   batch: string | null;
   favorite: number;
+  best: number;
   pinned_at: string | null;
 }
 
@@ -95,7 +98,7 @@ interface ImpRow {
   created_at: string;
 }
 
-const GEN_SELECT = `SELECT g.id, g.prompt, g.width, g.height, g.seed, g.length, g.model_family, g.image_path, g.created_at, g.favorite, g.pinned_at, j.batch AS batch
+const GEN_SELECT = `SELECT g.id, g.prompt, g.width, g.height, g.seed, g.length, g.model_family, g.image_path, g.created_at, g.favorite, g.best, g.pinned_at, j.batch AS batch
   FROM generations g LEFT JOIN jobs j ON j.generation_id = g.id`;
 
 function genToItem(row: GenRow): ItemView {
@@ -116,6 +119,7 @@ function genToItem(row: GenRow): ItemView {
     seed: row.seed,
     favorite: row.favorite === 1,
     pinned: row.pinned_at !== null,
+    best: row.best === 1,
   };
 }
 
@@ -221,6 +225,8 @@ export interface ItemFilter {
   favorite?: boolean;
   /** Only pinned items (true) or only unpinned ones (false); see `favorite`. */
   pinned?: boolean;
+  /** Only items marked Best (true) or only ones that are not (false); see `favorite`. */
+  best?: boolean;
 }
 
 /** Newest first across generated and imported items. */
@@ -255,11 +261,12 @@ function collectItems(db: DatabaseSync, filter: ItemFilter, limit: number): Item
     if (genExcluded) where.push(genExcluded.slice(' AND '.length));
     if (filter.favorite !== undefined) where.push(filter.favorite ? 'g.favorite = 1' : 'g.favorite = 0');
     if (filter.pinned !== undefined) where.push(filter.pinned ? 'g.pinned_at IS NOT NULL' : 'g.pinned_at IS NULL');
+    if (filter.best !== undefined) where.push(filter.best ? 'g.best = 1' : 'g.best = 0');
     const sql = `${GEN_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY g.id DESC LIMIT ${limit}`;
     items.push(...(db.prepare(sql).all(...args) as unknown as GenRow[]).map(genToItem));
   }
 
-  if (filter.origin !== 'generated' && filter.favorite === undefined && filter.pinned === undefined) {
+  if (filter.origin !== 'generated' && filter.favorite === undefined && filter.pinned === undefined && filter.best === undefined) {
     const where: string[] = [];
     const args: (string | number)[] = [];
     if (filter.kind) {
@@ -298,7 +305,8 @@ export interface ItemGroup {
   count: number;
   favorites: number;
   pinned: number;
-  /** A favorite if there is one (the higher tier), else a pinned item, else the newest - like a stack's cover in the app's Library. */
+  best: number;
+  /** The best item if there is one, else a favorite, else a pinned item, else the newest - like a stack's cover in the app's Library. */
   cover: ItemView;
   /** Every item of the group, newest first (at most `GROUP_ITEM_ID_LIMIT`). */
   itemIds: string[];
@@ -320,7 +328,7 @@ export function groupItems(db: DatabaseSync, filter: ItemFilter, by: GroupBy): {
     const key = by === 'prompt' ? (item.prompt ?? '') : (item.batch ?? '\u0000');
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  const rank = (i: ItemView) => (i.favorite ? 2 : i.pinned ? 1 : 0);
+  const rank = (i: ItemView) => (i.best ? 3 : i.favorite ? 2 : i.pinned ? 1 : 0);
   const out: ItemGroup[] = [...groups.entries()].map(([key, members]) => {
     // `members` is newest first, so on a tie the earliest element (the newest) wins.
     const cover = members.reduce((best, m) => (rank(m) > rank(best) ? m : best), members[0]);
@@ -329,6 +337,7 @@ export function groupItems(db: DatabaseSync, filter: ItemFilter, by: GroupBy): {
       count: members.length,
       favorites: members.filter((m) => m.favorite).length,
       pinned: members.filter((m) => m.pinned).length,
+      best: members.filter((m) => m.best).length,
       cover,
       itemIds: members.slice(0, GROUP_ITEM_ID_LIMIT).map((m) => m.id),
       newestAt: members[0].createdAt,

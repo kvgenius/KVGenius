@@ -370,6 +370,9 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
         // A pin or unpin changes which pictures belong here at all: load the list again.
         setReloadKey((k) => k + 1);
         break;
+      case 'best':
+        patch(change.id, { best: change.best, imagePath: change.imagePath, ...(change.best ? { favorite: true, pinned: true } : {}) });
+        break;
       case 'trashed':
         forget(change.id);
         break;
@@ -438,6 +441,17 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
       patch(record.id, { favorite, imagePath });
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  /** Marks (or unmarks) Best. Marking also favorites (moving the file) and pins it - it is already pinned to be on this page. */
+  async function handleToggleBest(record: GenerationRecord) {
+    const best = !record.best;
+    try {
+      const { imagePath } = await window.kvgenius.setGenerationBest(record.id, best);
+      patch(record.id, { best, imagePath, ...(best ? { favorite: true, pinned: true } : {}) });
     } catch (err) {
       fail(err);
     }
@@ -656,6 +670,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
             }}
             onToggleFavorite={handleToggleFavorite}
             onTogglePinned={handleTogglePinned}
+            onToggleBest={handleToggleBest}
             onDelete={handleDelete}
             onMove={(record) => setMoving(record.id)}
             onRerack={handleRerack}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GenerationRecord } from '../../shared/types';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { fitGrid } from '../utils/fitGrid';
-import { favoriteTitle, pinTitle } from '../utils/library';
+import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
 import { timingSentence } from '../utils/timingText';
 import RunProgress from './RunProgress';
 import CopyButton from './CopyButton';
@@ -20,6 +20,7 @@ interface Props {
   onDelete: (record: GenerationRecord) => void;
   onToggleFavorite: (record: GenerationRecord) => void;
   onTogglePinned: (record: GenerationRecord) => void;
+  onToggleBest: (record: GenerationRecord) => void;
   onConvertToVideo: (record: GenerationRecord) => void;
   /** Start a new picture from this one (image to image). */
   onConvertToImage: (record: GenerationRecord) => void;
@@ -58,6 +59,7 @@ export default function ResultViewer({
   onDelete,
   onToggleFavorite,
   onTogglePinned,
+  onToggleBest,
   onConvertToVideo,
   onConvertToImage,
   onCancelJob,
@@ -185,13 +187,17 @@ export default function ResultViewer({
     return <div className="generate-preview__placeholder">Waiting in the queue...</div>;
   }
 
-  /** Favorite / pin / copy / convert / delete for a finished result. */
+  /** Best / favorite / pin / copy / convert / delete for a finished result. */
   function renderActions(record: GenerationRecord, kind: JobKind) {
     return (
       <div className="button-row button-row--uniform">
+        <button type="button" className={record.best ? 'primary' : undefined} onClick={() => onToggleBest(record)} title={bestTitle(record)}>
+          {record.best ? '🏆 Best' : '🏆 Mark best'}
+        </button>
         <button
           type="button"
           onClick={() => onToggleFavorite(record)}
+          disabled={record.best}
           title={favoriteTitle(record)}
         >
           {record.favorite ? '★ Favorited' : '☆ Favorite'}

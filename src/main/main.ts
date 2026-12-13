@@ -134,7 +134,7 @@ import { isImageFileName } from '../shared/imageFiles';
 import { Resizer, isPosterable, limitConcurrency, thumbnailFor } from './thumbnails';
 import { MEDIA_SCHEME, MEDIA_SCHEME_PRIVILEGES, VIDEO_EXTENSIONS, handleMediaRequest, isAllowedMediaPath } from './mediaProtocol';
 import { MediaServer, startMediaServer } from './mediaServer';
-import { applyFavorite, syncFavoriteFiles } from './favorites';
+import { applyBest, applyFavorite, syncFavoriteFiles } from './favorites';
 import {
   deleteFromTrash,
   emptyTrash,
@@ -317,6 +317,7 @@ function cleanListOptions(options: LibraryListOptions | undefined): LibraryListO
     origins: cleanOrigins(options?.origins),
     originsByKind: { image: cleanOrigins(options?.originsByKind?.image), video: cleanOrigins(options?.originsByKind?.video) },
     styles: Array.isArray(options?.styles) ? options.styles.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, 50) : [],
+    best: options?.best === true,
   };
 }
 
@@ -812,6 +813,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('setGenerationFavorite', (_event, id: number, favorite: boolean) => {
     if (!db) throw new Error('Database not initialized');
     return applyFavorite(db, id, !!favorite, outputDirsOf, videoFamilies);
+  });
+
+  ipcMain.handle('setGenerationBest', (_event, id: number, best: boolean) => {
+    if (!db) throw new Error('Database not initialized');
+    return applyBest(db, id, !!best, outputDirsOf, videoFamilies);
   });
 
   ipcMain.handle('imageUrlFor', (_event, imagePath: string) => imageUrlFor(imagePath));
