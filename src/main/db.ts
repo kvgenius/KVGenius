@@ -257,6 +257,9 @@ export function migrateSavedPrompts(db: DatabaseSync, exportPath: string | null)
   return { pinned: new Set(matched.map((m) => m.id)).size, exported: unmatched.length };
 }
 
+/** How long a statement waits for another connection's lock before giving up with "database is locked". */
+export const BUSY_TIMEOUT_MS = 30_000;
+
 export function initDatabase(
   dbPath: string,
   legacyCleanup: CleanupSettings = DEFAULT_CLEANUP_SETTINGS,
@@ -265,6 +268,9 @@ export function initDatabase(
 ): DatabaseSync {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
+  // Wait for a lock another connection holds (a copy of the app still closing, a backup or sync tool reading the file) instead of
+  // failing at once with "database is locked". Set before anything else: even switching to WAL needs the lock.
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(WORKSPACES_SCHEMA);
   db.exec(SCHEMA);
