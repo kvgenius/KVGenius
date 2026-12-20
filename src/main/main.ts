@@ -201,7 +201,8 @@ function showStartupFailureDialog(error: unknown): void {
 
 process.on('uncaughtException', (error) => {
   logStartupFailure('uncaughtException', error);
-  showStartupFailureDialog(error);
+  // A second launch is already on its way out (it handed over to the running copy); an error of its own is not worth a dialog.
+  if (gotSingleInstanceLock) showStartupFailureDialog(error);
   app.quit();
 });
 
@@ -1473,6 +1474,10 @@ function checkForUpdatesNow(): Promise<UpdateCheckResult> {
 app
   .whenReady()
   .then(async () => {
+    // A launch that did not get the single-instance lock is quitting (above) and has handed over to the running copy. It must not go
+    // on to open the database: the running copy may still be starting up (migrations, folder moves), and a second writer made the
+    // second launch fail with "database is locked" - a startup error dialog while the first copy was still loading.
+    if (!gotSingleInstanceLock) return;
     session.defaultSession.setSpellCheckerLanguages(['en-US']);
     migrateLegacyDefaultDbLocation();
     enforceDevDatabaseIsolation();
@@ -1571,7 +1576,7 @@ app
   })
   .catch((error) => {
     logStartupFailure('app.whenReady', error);
-    showStartupFailureDialog(error);
+    if (gotSingleInstanceLock) showStartupFailureDialog(error);
     app.quit();
   });
 
