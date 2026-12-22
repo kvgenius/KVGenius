@@ -149,6 +149,7 @@ import {
 import { startCleanupSchedule } from './cleanupScheduler';
 import { uniqueNames, writeZip } from './zipWriter';
 import { diagnoseVideo } from './videoDiagnostics';
+import { createStartupLog, describeLaunch, logWindowEvents, watchForBlankWindow, watchForStalls } from './startupLog';
 
 // Dev and packaged builds must never share a userData/appData folder, or
 // enforceDevDatabaseIsolation() below can never tell them apart (it compares
@@ -178,8 +179,29 @@ if (!gotSingleInstanceLock) {
   });
 }
 
+// startup.log: how each launch went, for a window that comes up blank (see startupLog.ts). After setName, which picks the folder.
+const startupLog = createStartupLog(path.join(app.getPath('userData'), 'startup.log'));
+if (gotSingleInstanceLock) {
+  startupLog(
+    describeLaunch({
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      execPath: process.execPath,
+      argv: process.argv,
+      cwd: process.cwd(),
+      parentPid: process.ppid,
+      env: process.env,
+    })
+  );
+  watchForStalls(startupLog);
+  app.on('child-process-gone', (_event, details) => startupLog(`${details.type} process gone (${details.reason}, exit ${details.exitCode})`));
+} else {
+  startupLog('another copy is already running - handing over to it');
+}
+
 function logStartupFailure(context: string, error: unknown): void {
   const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  startupLog(`${context}: ${message}`);
   const line = `[${new Date().toISOString()}] ${context}: ${message}\n`;
   process.stderr.write(line);
   try {
@@ -228,8 +250,11 @@ let assemblies: AssemblyManager | null = null;
 let apiService: ApiService | null = null;
 let localApi: LocalApi | null = null;
 
-function createWindow(): void {
-  mainWindow = new BrowserWindow({
+/** How many times a window that stays blank is replaced with a new one. */
+const BLANK_WINDOW_RETRIES = 1;
+
+function createWindow(attempt = 0): void {
+  const win = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 900,
@@ -245,21 +270,37 @@ function createWindow(): void {
     },
   });
 
-  attachContextMenu(mainWindow);
+  mainWindow = win;
+  startupLog(`window: created (attempt ${attempt + 1})`);
+  logWindowEvents(win.webContents, startupLog);
+  attachContextMenu(win);
 
   if (!app.isPackaged) {
-    void mainWindow.loadURL('http://localhost:5173');
+    void win.loadURL('http://localhost:5173');
   } else {
     // __dirname here is dist/main/main (main.ts -> src/main/main.ts, outDir dist/main,
     // rootDir src) while the renderer build lands at dist/renderer (vite.config.ts's
     // build.outDir) - a sibling of dist/main, not a child of it. One ".." only reaches
     // dist/main; confirmed by actually running the packaged AppImage, which failed to
     // load the window with ERR_FILE_NOT_FOUND before this fix.
-    void mainWindow.loadFile(path.join(__dirname, '..', '..', 'renderer', 'index.html'));
+    void win.loadFile(path.join(__dirname, '..', '..', 'renderer', 'index.html'));
   }
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
+  // A window has been seen to stay white for minutes because Electron never handed its page the start-up data. A new window is
+  // tried in its place (made before the old one goes, so the app does not see "all windows closed").
+  const cancelBlankWatch = watchForBlankWindow(win.webContents, {
+    log: startupLog,
+    onBlank: () => {
+      if (attempt >= BLANK_WINDOW_RETRIES || win.isDestroyed()) return;
+      startupLog('window: opening a new one in its place');
+      createWindow(attempt + 1);
+      win.destroy();
+    },
+  });
+
+  win.on('closed', () => {
+    cancelBlankWatch();
+    if (mainWindow === win) mainWindow = null;
   });
 }
 
@@ -1478,12 +1519,14 @@ app
     // on to open the database: the running copy may still be starting up (migrations, folder moves), and a second writer made the
     // second launch fail with "database is locked" - a startup error dialog while the first copy was still loading.
     if (!gotSingleInstanceLock) return;
+    startupLog('startup: app ready');
     session.defaultSession.setSpellCheckerLanguages(['en-US']);
     migrateLegacyDefaultDbLocation();
     enforceDevDatabaseIsolation();
     // The cleanup rules that used to be global become the first workspace's (only read when the database is first moved to workspaces).
     db = initDatabase(getEffectiveDbPath(), getCleanupSettings(), { slots: getPromptSlots(), activeId: getActivePromptSlotId() });
     const startedDb = db;
+    startupLog('startup: database opened');
     // Files used to share output/{images,videos,gifs,sources,trash}; each workspace now has a folder of its own. Moves the old folders
     // (and the paths stored for them) once, and finishes what an interrupted start left. A problem is logged, not fatal.
     try {
@@ -1500,6 +1543,7 @@ app
     } catch (error) {
       logStartupFailure('ensureWorkspaceDirs', error);
     }
+    startupLog('startup: folders checked');
     jobQueue = new JobQueue(db, createGenerationRunner(() => db, getFfmpeg, getOutputRoot), {
       // A picture queued from the window (or by an outside client) goes to the workspace the window is in, when it was queued.
       currentWorkspaceId: () => currentWorkspaceId(startedDb),
@@ -1548,6 +1592,7 @@ app
     } catch (error) {
       logStartupFailure('syncFavoriteFiles', error);
     }
+    startupLog('startup: favorite files checked');
     // The automatic cleanup does nothing unless the user turned it on in Settings (it is off by default).
     startCleanupSchedule({
       getDb: () => db,

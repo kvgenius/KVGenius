@@ -62,6 +62,10 @@ implementation here is exactly the kind of drift it exists to prevent.
 
 ## Key design decisions
 
+- **Every launch is written to `userData/startup.log`** (`main/startupLog.ts`): how it was launched (arguments, folder, parent process id, environment variable
+  names), startup steps with times, and what the window reported (load failures, preload and console errors, process crashes). A window whose page has not
+  appeared 20 s after it was made is logged as STILL BLANK and replaced with a new one, once. It was added for an unexplained white window on one PC when
+  launched through Explorer (Electron: `binding.startupData` is null); the cause is not known. No prompts, pictures or database content go in the log.
 - **`node:sqlite`, not `sql.js`** — KVG_Standards documents `sql.js`'s
   whole-file-overwrite-on-save as the root cause of real data-loss bugs in
   several sibling repos. New Electron apps in this org should start with
