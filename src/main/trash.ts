@@ -13,7 +13,7 @@ import { releaseSourceImage } from './sourceImages';
  * hands the files to the operating system's Recycle Bin (`recycle`), so even that is recoverable
  * outside the app.
  *
- * The automatic cleanup never trashes a favorite or a pinned item; an explicit delete by the user can
+ * The automatic cleanup never trashes a favorite; an explicit delete by the user can
  * (`includeKept`).
  */
 
@@ -44,12 +44,12 @@ function totalBytes(paths: string[]): number {
   return bytes;
 }
 
-/** What a cleanup of a workspace's items older than `days` days would move: not favorited, not pinned, not already trashed. */
+/** What a cleanup of a workspace's items older than `days` days would move: not favorited, not already trashed. */
 export function cleanupCandidates(db: DatabaseSync, workspaceId: number, days: number, now: Date = new Date()): { id: number; imagePath: string }[] {
   const rows = db
     .prepare(
       `SELECT id, image_path FROM generations
-       WHERE workspace_id = ? AND trashed_at IS NULL AND favorite = 0 AND pinned_at IS NULL AND created_at < ? ORDER BY id`
+       WHERE workspace_id = ? AND trashed_at IS NULL AND favorite = 0 AND created_at < ? ORDER BY id`
     )
     .all(workspaceId, cutoffIso(days, now)) as unknown as { id: number; image_path: string }[];
   return rows.map((r) => ({ id: r.id, imagePath: r.image_path }));
@@ -62,7 +62,7 @@ export function previewCleanup(db: DatabaseSync, workspaceId: number, days: numb
 
 export interface MoveOptions {
   now?: Date;
-  /** Also move favorites and pinned items. Only for something the user asked for item by item (the
+  /** Also move favorites. Only for something the user asked for item by item (the
    * Delete button); the automatic cleanup never sets it, and neither does "trash the rest" after a compare. */
   includeKept?: boolean;
 }
@@ -73,14 +73,14 @@ export interface MoveOptions {
 export function moveToTrash(db: DatabaseSync, ids: number[], trashDir: DirFor, options: MoveOptions = {}): TrashMoveResult {
   const now = options.now ?? new Date();
   const result: TrashMoveResult = { moved: 0, skipped: 0, failed: 0 };
-  const find = db.prepare('SELECT id, image_path, favorite, pinned_at, trashed_at, workspace_id FROM generations WHERE id = ?');
+  const find = db.prepare('SELECT id, image_path, favorite, trashed_at, workspace_id FROM generations WHERE id = ?');
   const mark = db.prepare('UPDATE generations SET trashed_at = ?, trash_from = ?, image_path = ? WHERE id = ?');
   for (const id of ids) {
     const row = find.get(id) as unknown as
-      | { id: number; image_path: string; favorite: number; pinned_at: string | null; trashed_at: string | null; workspace_id: number }
+      | { id: number; image_path: string; favorite: number; trashed_at: string | null; workspace_id: number }
       | undefined;
     if (!row) continue;
-    const kept = row.favorite === 1 || row.pinned_at !== null;
+    const kept = row.favorite === 1;
     if (row.trashed_at !== null || (kept && !options.includeKept)) {
       result.skipped++;
       continue;
@@ -108,7 +108,7 @@ export function moveToTrash(db: DatabaseSync, ids: number[], trashDir: DirFor, o
   return result;
 }
 
-/** Cleanup: moves everything `cleanupCandidates` finds. Never a favorite or pinned item. */
+/** Cleanup: moves everything `cleanupCandidates` finds. Never a favorite. */
 export function runCleanup(db: DatabaseSync, workspaceId: number, days: number, trashDir: DirFor, now: Date = new Date()): TrashMoveResult {
   return moveToTrash(db, cleanupCandidates(db, workspaceId, days, now).map((c) => c.id), trashDir, { now });
 }

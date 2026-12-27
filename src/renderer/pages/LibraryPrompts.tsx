@@ -17,7 +17,6 @@ import { useCardScale } from '../hooks/useCardScale';
 import { usePromptView } from '../hooks/usePromptView';
 import { useScrollKeeper } from '../hooks/useScrollKeeper';
 import { SIMILARITY, clusterPrompts, orderBySimilarity, similarityMatrix, varyingWords } from '../../shared/promptSimilarity';
-import { pinNotice } from '../utils/library';
 import MoveToWorkspaceDialog from '../components/MoveToWorkspaceDialog';
 import type { MoveResult, WorkspaceSummary } from '../../shared/workspaces';
 import { sourceMissingMessage } from '../../shared/sourceFamilies';
@@ -41,8 +40,8 @@ function kindOf(record: GenerationRecord): GenerationKind {
   return FAMILY_KIND[record.modelFamily] === 'video' ? 'video' : 'image';
 }
 
-/** The pinned pictures that share one exact prompt - they make one card, which cycles through them. */
-interface PinnedGroup {
+/** The favorites that share one exact prompt - they make one card, which cycles through them. */
+interface FavoriteGroup {
   prompt: string;
   items: GenerationRecord[];
 }
@@ -53,12 +52,12 @@ function settingsKey(r: GenerationRecord): string {
 }
 
 /**
- * Pinned items grouped by exact prompt (a video and an image with the same prompt stay apart), in the
- * order the first of each group was pinned. A pin whose settings are identical to one already in its group
+ * Favorites grouped by exact prompt (a video and an image with the same prompt stay apart), in the
+ * order the first of each group was favorited. A favorite whose settings are identical to one already in its group
  * is the same picture, so it joins the group without being shown twice.
  */
-function groupPinned(records: GenerationRecord[]): PinnedGroup[] {
-  const groups = new Map<string, PinnedGroup>();
+function groupFavorites(records: GenerationRecord[]): FavoriteGroup[] {
+  const groups = new Map<string, FavoriteGroup>();
   const seen = new Set<string>();
   for (const record of records) {
     const key = `${kindOf(record)}\u0000${record.prompt}`;
@@ -74,18 +73,18 @@ function groupPinned(records: GenerationRecord[]): PinnedGroup[] {
 
 /** One tile of the page: a single prompt's card, or - when clustering - a fan standing for a cluster of alike prompts. */
 type Tile =
-  | { kind: 'prompt'; group: PinnedGroup }
-  | { kind: 'cluster'; key: string; groups: PinnedGroup[]; varying: string[]; hue: number };
+  | { kind: 'prompt'; group: FavoriteGroup }
+  | { kind: 'cluster'; key: string; groups: FavoriteGroup[]; varying: string[]; hue: number };
 
 /** How many differing words a cluster's heading lists before "+n more". */
 const VARYING_SHOWN = 8;
 
 /**
- * The tiles to lay out. Plain: every prompt's card, in pinned order, or - ordering by likeness - with the most alike
+ * The tiles to lay out. Plain: every prompt's card, in favorited order, or - ordering by likeness - with the most alike
  * side by side. Clustering: prompts that are alike collapse into one fan tile each; the rest stay single cards.
  * Ordering by likeness then also orders the tiles themselves, and the cards inside an opened cluster.
  */
-function buildTiles(groups: PinnedGroup[], view: { cluster: boolean; byLikeness: boolean; threshold: number }): Tile[] {
+function buildTiles(groups: FavoriteGroup[], view: { cluster: boolean; byLikeness: boolean; threshold: number }): Tile[] {
   if (groups.length === 0) return [];
   if (!view.cluster && !view.byLikeness) return groups.map((group) => ({ kind: 'prompt', group }));
 
@@ -93,7 +92,7 @@ function buildTiles(groups: PinnedGroup[], view: { cluster: boolean; byLikeness:
   const arrange = (indexes: number[]) => (view.byLikeness ? orderBySimilarity(indexes, matrix) : indexes);
   if (!view.cluster) return arrange(groups.map((_, i) => i)).map((i) => ({ kind: 'prompt', group: groups[i] }));
 
-  // A tile per cluster, led by its first-pinned member; the order of the tiles follows that member.
+  // A tile per cluster, led by its first-favorited member; the order of the tiles follows that member.
   const clusters = clusterPrompts(matrix, view.threshold);
   const lead = arrange(clusters.map((c) => c[0]));
   const byLead = new Map(clusters.map((c) => [c[0], c]));
@@ -165,20 +164,20 @@ function ClusterTile({ tile, width, height, onOpen }: ClusterTileProps) {
 }
 
 interface TileProps {
-  group: PinnedGroup;
+  group: FavoriteGroup;
   width: number;
   height: number;
   active: boolean;
   onOpen: (record: GenerationRecord) => void;
   onExpand: (record: GenerationRecord) => void;
-  onUnpin: (record: GenerationRecord) => void;
+  onUnfavorite: (record: GenerationRecord) => void;
   onUse: (record: GenerationRecord) => void;
   onRerack: (record: GenerationRecord) => void;
 }
 
-/** One card of the Prompts gallery. With several pinned pictures it cycles through them (resting while the
- * pointer is over it), and everything on it - open, expand, unpin, copy, re-rack - applies to the one on show. */
-function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, onUse, onRerack }: TileProps) {
+/** One card of the Prompts gallery. With several favorites it cycles through them (resting while the
+ * pointer is over it), and everything on it - open, expand, un-favorite, copy, re-rack - applies to the one on show. */
+function PromptTile({ group, width, height, active, onOpen, onExpand, onUnfavorite, onUse, onRerack }: TileProps) {
   const [hovered, setHovered] = useState(false);
   const index = useCycleIndex(group.items.length, hovered);
   const record = group.items[index] ?? group.items[0];
@@ -210,14 +209,13 @@ function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, o
         <button
           type="button"
           className="library-card__fav library-card__fav--on"
-          title={record.favorite ? 'A favorite is always pinned - un-favorite it first to unpin it' : 'Unpin - the image stays in the Library'}
-          disabled={record.favorite}
+          title="Remove from favorites - the image stays in the Library"
           onClick={(e) => {
             e.stopPropagation();
-            onUnpin(record);
+            onUnfavorite(record);
           }}
         >
-          📌
+          ★
         </button>
         <CopyButton compact className="prompt-tile__copy" text={record.prompt} title="Copy this prompt" />
         {!isVideo && <CopyButton compact className="prompt-tile__copy prompt-tile__copy--image" imagePath={record.imagePath} title="Copy the image" />}
@@ -225,7 +223,7 @@ function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, o
       </div>
       <div className="library-card__badges">
         {group.items.length > 1 && (
-          <span className="library-card__stack-badge" title={`${group.items.length} pinned pictures share this exact prompt - this card cycles through them`}>
+          <span className="library-card__stack-badge" title={`${group.items.length} favorites share this exact prompt - this card cycles through them`}>
             {index + 1} / {group.items.length}
           </span>
         )}
@@ -249,9 +247,8 @@ function PinnedTile({ group, width, height, active, onOpen, onExpand, onUnpin, o
 }
 
 /**
- * The pinned generations, one card per exact prompt, chosen in the Library or on the Generate page.
- * There is no separate saved prompt - a card's prompt is just the prompt of the picture shown. Pins that
- * share a prompt share a card, which cycles through their pictures. Clicking a card opens the same
+ * The favorites, one card per exact prompt, chosen in the Library or on the Generate page.
+ * There is no separate saved prompt - a card's prompt is just the prompt of the picture shown. Favorites that a prompt share a card, which cycles through their pictures. Clicking a card opens the same
  * details panel as Library > Output.
  */
 export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImageToVideo, onShowQueue }: Props) {
@@ -283,7 +280,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
   useEffect(() => {
     let cancelled = false;
     window.kvgenius
-      .listPinnedGenerations()
+      .listFavoriteGenerations()
       .then((list) => {
         if (cancelled) return;
         setRecords(list);
@@ -306,7 +303,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
     return () => observer.disconnect();
   }, []);
 
-  const groups = useMemo(() => groupPinned(records), [records]);
+  const groups = useMemo(() => groupFavorites(records), [records]);
   const visibleGroups = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return needle ? groups.filter((g) => g.prompt.toLowerCase().includes(needle)) : groups;
@@ -340,13 +337,13 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
     scrollerRef.current?.scrollTo({ top: 0 });
   }
 
-  // The original of a result opened from its panel may not be pinned (so not in this list): it is shown from here instead.
+  // The original of a result opened from its panel may not be a favorite (so not in this list): it is shown from here instead.
   const borrow = useBorrowedRecord();
   const infoRecord = records.find((r) => r.id === infoId) ?? (borrow.borrowed && borrow.borrowed.id === infoId ? borrow.borrowed : null);
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
 
-  /** Takes a generation out of the list (unpinned, hidden, deleted), closing whatever showed it. */
+  /** Takes a generation out of the list (un-favorited, hidden, deleted), closing whatever showed it. */
   function forget(id: number) {
     keepView.hold([id]);
     setRecords((prev) => prev.filter((r) => r.id !== id));
@@ -364,14 +361,9 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
   useGenerationChanges((change) => {
     switch (change.kind) {
       case 'favorite':
-        patch(change.id, { favorite: change.favorite, imagePath: change.imagePath });
-        break;
-      case 'pinned':
-        // A pin or unpin changes which pictures belong here at all: load the list again.
-        setReloadKey((k) => k + 1);
-        break;
-      case 'best':
-        patch(change.id, { best: change.best, imagePath: change.imagePath, ...(change.best ? { favorite: true, pinned: true } : {}) });
+        // Which pictures belong here changed: take it out, or load the list again.
+        if (change.favorite) setReloadKey((k) => k + 1);
+        else forget(change.id);
         break;
       case 'trashed':
         forget(change.id);
@@ -418,40 +410,14 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
     navigate('/');
   }
 
-  async function handleTogglePinned(record: GenerationRecord) {
-    const pinned = !record.pinned;
-    let groupSize: number;
-    try {
-      ({ groupSize } = await window.kvgenius.setGenerationPinned(record.id, pinned));
-    } catch (err) {
-      fail(err);
-      return;
-    }
-    // Unpinned: it no longer belongs on this page (the image stays in Library > Output).
-    if (!pinned) forget(record.id);
-    else {
-      patch(record.id, { pinned });
-      setNotice(pinNotice(groupSize));
-    }
-  }
-
   async function handleToggleFavorite(record: GenerationRecord) {
     const favorite = !record.favorite;
     try {
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
-      patch(record.id, { favorite, imagePath });
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  /** Marks (or unmarks) Best. Marking also favorites (moving the file) and pins it - it is already pinned to be on this page. */
-  async function handleToggleBest(record: GenerationRecord) {
-    const best = !record.best;
-    try {
-      const { imagePath } = await window.kvgenius.setGenerationBest(record.id, best);
-      patch(record.id, { best, imagePath, ...(best ? { favorite: true, pinned: true } : {}) });
+      // Un-favorited: it no longer belongs on this page (the image stays in Library > Output).
+      if (!favorite) forget(record.id);
+      else patch(record.id, { favorite, imagePath });
     } catch (err) {
       fail(err);
     }
@@ -572,7 +538,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
             type="button"
             className={view.byLikeness ? 'primary' : undefined}
             onClick={() => setView({ byLikeness: !view.byLikeness })}
-            title="Put the most alike prompts next to each other, instead of in the order they were pinned"
+            title="Put the most alike prompts next to each other, instead of in the order they were favorited"
           >
             Order by likeness
           </button>
@@ -592,12 +558,12 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
 
         {loaded && records.length === 0 && (
           <p style={{ color: 'var(--color-text-muted)' }}>
-            Nothing pinned yet - tap 📌 Pin on an image in Library &gt; Output, or on a result on the Generate page, to keep it
+            No favorites yet - tap ☆ Favorite on an image in Library &gt; Output, or on a result on the Generate page, to keep it
             here as the example of its prompt.
           </p>
         )}
         {loaded && records.length > 0 && visible.length === 0 && (
-          <p style={{ color: 'var(--color-text-muted)' }}>No pinned prompts match.</p>
+          <p style={{ color: 'var(--color-text-muted)' }}>No favorite prompts match.</p>
         )}
 
         {view.cluster && visibleGroups.length > 1 && clusterCount === 0 && (
@@ -631,7 +597,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
                 }
                 const group = tile.group;
                 return (
-                  <PinnedTile
+                  <PromptTile
                     key={group.items[0].id}
                     group={group}
                     width={width}
@@ -639,7 +605,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
                     active={group.items.some((r) => r.id === infoId)}
                     onOpen={(record) => setInfoId(record.id)}
                     onExpand={(record) => setLightboxIndex(visible.findIndex((r) => r.id === record.id))}
-                    onUnpin={handleTogglePinned}
+                    onUnfavorite={handleToggleFavorite}
                     onUse={handleUse}
                     onRerack={handleRerack}
                   />
@@ -669,8 +635,6 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
               else borrow.setExpanded(true);
             }}
             onToggleFavorite={handleToggleFavorite}
-            onTogglePinned={handleTogglePinned}
-            onToggleBest={handleToggleBest}
             onDelete={handleDelete}
             onMove={(record) => setMoving(record.id)}
             onRerack={handleRerack}
@@ -681,7 +645,7 @@ export default function LibraryPrompts({ queue, onRecallPrompt, onRecall, onImag
             onSaveAs={handleSaveAs}
             onReveal={handleReveal}
             onUpscaleQueued={onShowQueue}
-            // A GIF is a new image, not a pinned one: it lives in Library > Output.
+            // A GIF is a new image, not a favorite: it lives in Library > Output.
             onGifMade={() => undefined}
             onError={setError}
             onNotice={setNotice}

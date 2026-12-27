@@ -17,11 +17,7 @@ export function useBorrowedRecord() {
   }, []);
 
   useGenerationChanges((change) => {
-    // A favorite is always pinned; un-favoriting leaves the pin as it was.
-    if (change.kind === 'favorite') patch(change.id, { favorite: change.favorite, imagePath: change.imagePath, ...(change.favorite ? { pinned: true } : {}) });
-    else if (change.kind === 'pinned') patch(change.id, { pinned: change.pinned });
-    // Marking Best also favorites and pins it; removing Best leaves it a favorite.
-    else if (change.kind === 'best') patch(change.id, { best: change.best, imagePath: change.imagePath, ...(change.best ? { favorite: true, pinned: true } : {}) });
+    if (change.kind === 'favorite') patch(change.id, { favorite: change.favorite, imagePath: change.imagePath });
   });
 
   return { borrowed, borrow: setBorrowed, patch, expanded, setExpanded };

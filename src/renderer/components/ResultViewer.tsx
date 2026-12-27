@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GenerationRecord } from '../../shared/types';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { fitGrid } from '../utils/fitGrid';
-import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
+import { favoriteTitle } from '../utils/library';
 import { timingSentence } from '../utils/timingText';
 import RunProgress from './RunProgress';
 import CopyButton from './CopyButton';
@@ -14,13 +14,11 @@ interface Props {
   slots: Job[];
   now: number;
   progressInfo: ProgressInfo | null;
-  /** The current state of a finished result (favorite / pinned change after it was made), or null
+  /** The current state of a finished result (favorite changes after it was made), or null
    * once it has gone from the queue (deleted). */
   findRecord: (id: number) => GenerationRecord | null;
   onDelete: (record: GenerationRecord) => void;
   onToggleFavorite: (record: GenerationRecord) => void;
-  onTogglePinned: (record: GenerationRecord) => void;
-  onToggleBest: (record: GenerationRecord) => void;
   onConvertToVideo: (record: GenerationRecord) => void;
   /** Start a new picture from this one (image to image). */
   onConvertToImage: (record: GenerationRecord) => void;
@@ -58,8 +56,6 @@ export default function ResultViewer({
   findRecord,
   onDelete,
   onToggleFavorite,
-  onTogglePinned,
-  onToggleBest,
   onConvertToVideo,
   onConvertToImage,
   onCancelJob,
@@ -187,23 +183,16 @@ export default function ResultViewer({
     return <div className="generate-preview__placeholder">Waiting in the queue...</div>;
   }
 
-  /** Best / favorite / pin / copy / convert / delete for a finished result. */
+  /** Favorite / copy / convert / delete for a finished result. */
   function renderActions(record: GenerationRecord, kind: JobKind) {
     return (
       <div className="button-row button-row--uniform">
-        <button type="button" className={record.best ? 'primary' : undefined} onClick={() => onToggleBest(record)} title={bestTitle(record)}>
-          {record.best ? '🏆 Best' : '🏆 Mark best'}
-        </button>
         <button
           type="button"
           onClick={() => onToggleFavorite(record)}
-          disabled={record.best}
           title={favoriteTitle(record)}
         >
           {record.favorite ? '★ Favorited' : '☆ Favorite'}
-        </button>
-        <button type="button" onClick={() => onTogglePinned(record)} disabled={record.favorite} title={pinTitle(record)}>
-          {record.pinned ? '📌 Pinned' : '📌 Pin'}
         </button>
         {kind === 'image' && <CopyButton imagePath={record.imagePath} />}
         {kind === 'image' && (
@@ -261,7 +250,7 @@ export default function ResultViewer({
     // job's status overlaid on the picture's bottom edge, instead of blanking the screen while the
     // next one generates.
     const fallback = lastGoodRef.current;
-    // Read from the queue each time, so the buttons below show its current favorite / pinned state;
+    // Read from the queue each time, so the buttons below show its current favorite state;
     // gone from the queue means it was deleted somewhere else.
     const fallbackRecord = fallback ? findRecord(fallback.record.id) : null;
     if (!fallback || !fallbackRecord) return renderPending(current);

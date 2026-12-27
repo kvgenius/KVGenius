@@ -8,7 +8,6 @@ import {
   listGenerationRefs,
   listGenerations,
   setGenerationFavorite,
-  setGenerationPinned,
 } from './db';
 import { moveToTrash } from './trash';
 import { createWorkspace } from './workspaces';
@@ -58,31 +57,28 @@ test('"the same" means exactly the same - not a different case or an extra space
   assert.equal(countGenerations(db, VIDEO_FAMILIES, false, 1, null, { grouped: true }).image, 4);
 });
 
-test('the cover is a favorite, else a pinned item, else the newest', () => {
+test('the cover is a favorite, else the newest', () => {
   const db = initDatabase(':memory:');
-  const oldest = add(db, 'p');
+  add(db, 'p');
   const middle = add(db, 'p');
   const newest = add(db, 'p');
   assert.equal(stacks(db)[0].id, newest);
 
-  setGenerationPinned(db, oldest, true);
-  assert.equal(stacks(db)[0].id, oldest, 'a pinned item beats the newest');
-
   setGenerationFavorite(db, middle, true);
-  assert.equal(stacks(db)[0].id, middle, 'a favorite (the higher tier, and pinned too) beats a plain pin');
+  assert.equal(stacks(db)[0].id, middle, 'a favorite beats the newest');
   assert.equal(stacks(db)[0].groupCount, 3);
 });
 
 test('stacks are ordered by their newest item, not by their cover', () => {
   const db = initDatabase(':memory:');
-  const oldPinned = add(db, 'first look');
+  const oldFavorite = add(db, 'first look');
   add(db, 'second look');
   const newestOfFirst = add(db, 'first look');
-  setGenerationPinned(db, oldPinned, true);
+  setGenerationFavorite(db, oldFavorite, true);
 
   const list = stacks(db);
   assert.deepEqual(list.map((r) => r.prompt), ['first look', 'second look'], 'the stack with the latest activity leads');
-  assert.equal(list[0].id, oldPinned, 'although its cover is the older, pinned item');
+  assert.equal(list[0].id, oldFavorite, 'although its cover is the older favorite');
   assert.equal(list[0].groupNewestId, newestOfFirst);
 });
 

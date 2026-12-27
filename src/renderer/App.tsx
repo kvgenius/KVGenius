@@ -32,7 +32,6 @@ import type { PromptTabsModel } from './utils/promptTabs';
 import { UPSCALE_FAMILY } from '../shared/upscale';
 import type { UpscaleRecall } from '../shared/upscale';
 import { announceGenerationChange, useGenerationChanges } from './utils/generationChanges';
-import { pinNotice } from './utils/library';
 
 const CONNECTION_POLL_MS = 15000;
 // ComfyUI can take a while to come up after launch (first start, loading models into memory).
@@ -75,7 +74,7 @@ function WorkspaceShell({ workspace, theme, appTheme, onAppThemeChange, onSwitch
   const navigate = useNavigate();
   // The queue bar is part of the shell (along the bottom), so it is there on every page; open or folded is remembered.
   const [queueCollapsed, setQueueCollapsedState] = useState(true); // the queue always starts folded to the slim bar; opening it lasts until the app is closed
-  // A short confirmation from an action in the queue bar (pinned, moved to the Trash).
+  // A short confirmation from an action in the queue bar (moved to the Trash).
   const [queueNotice, setQueueNotice] = useState<string | null>(null);
   // The queue result being moved to another workspace (the dialog is open for it).
   const [movingRecord, setMovingRecord] = useState<GenerationRecord | null>(null);
@@ -124,43 +123,11 @@ function WorkspaceShell({ workspace, theme, appTheme, onAppThemeChange, onSwitch
     const favorite = !record.favorite;
     try {
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
-      // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
-      queue.updateRecord(record.id, favorite ? { favorite, pinned: true } : { favorite });
+      queue.updateRecord(record.id, { favorite });
       queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
       announceGenerationChange({ kind: 'favorite', id: record.id, favorite, oldPath: record.imagePath, imagePath });
-      if (favorite && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
     } catch (err) {
       console.error('Could not change the favorite', err);
-    }
-  }
-
-  /** A completed result's 🏆: marks it Best (or removes Best). Marking also favorites and pins it, which moves the file, so
-   * the queue's own jobs are repointed and any Library list or Generate form holding the old path is told. */
-  async function handleQueueBest(record: GenerationRecord) {
-    const best = !record.best;
-    try {
-      const { imagePath } = await window.kvgenius.setGenerationBest(record.id, best);
-      queue.updateRecord(record.id, best ? { best, favorite: true, pinned: true } : { best });
-      queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
-      announceGenerationChange({ kind: 'best', id: record.id, best, oldPath: record.imagePath, imagePath });
-      // The Library lists react to what changed in each tier, so say what marking Best also set.
-      if (best && !record.favorite) announceGenerationChange({ kind: 'favorite', id: record.id, favorite: true, oldPath: record.imagePath, imagePath });
-      if (best && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
-    } catch (err) {
-      console.error('Could not change Best', err);
-    }
-  }
-
-  /** A completed result's 📌: pins it (or unpins it) as the example of its prompt. */
-  async function handleQueuePin(record: GenerationRecord) {
-    const pinned = !record.pinned;
-    try {
-      const { groupSize } = await window.kvgenius.setGenerationPinned(record.id, pinned);
-      queue.updateRecord(record.id, { pinned });
-      announceGenerationChange({ kind: 'pinned', id: record.id, pinned });
-      showQueueNotice(pinned ? pinNotice(groupSize) : null);
-    } catch (err) {
-      console.error('Could not change the pin', err);
     }
   }
 
@@ -381,8 +348,6 @@ function WorkspaceShell({ workspace, theme, appTheme, onAppThemeChange, onSwitch
             activeDetailsId={detailsRecord ? detailsRecord.id : null}
             onOpenDetails={openQueueDetails}
             onToggleFavorite={handleQueueFavorite}
-            onTogglePinned={handleQueuePin}
-            onToggleBest={handleQueueBest}
             onDelete={handleQueueDelete}
             onRerack={handleRerack}
           />
@@ -404,8 +369,6 @@ function WorkspaceShell({ workspace, theme, appTheme, onAppThemeChange, onSwitch
               }}
               onExpand={() => setDetailsExpanded(true)}
               onToggleFavorite={handleQueueFavorite}
-              onTogglePinned={handleQueuePin}
-              onToggleBest={handleQueueBest}
               onDelete={handleQueueDelete}
               onMove={setMovingRecord}
               onRerack={handleRerack}

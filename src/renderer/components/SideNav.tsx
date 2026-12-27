@@ -27,7 +27,7 @@ const SECTIONS: NavSection[] = [
     icon: '📚',
     items: [
       { to: '/library/output', icon: '🖼️', label: 'Output' },
-      { to: '/library/prompts', icon: '📌', label: 'Prompts' },
+      { to: '/library/prompts', icon: '⭐', label: 'Prompts' },
       { to: '/library/sources', icon: '📥', label: 'Sources' },
       { to: '/library/trash', icon: '🗑️', label: 'Trash' },
     ],

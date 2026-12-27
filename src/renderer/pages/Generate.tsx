@@ -9,7 +9,7 @@ import { DEFAULT_FACE_FAMILY, FACE_METHODS, faceMethod, isFaceReferenceFamily } 
 import MaskEditor from '../components/MaskEditor';
 import ResultViewer from '../components/ResultViewer';
 import GalleryLightbox from '../components/GalleryLightbox';
-import { isUpscale, pinNotice } from '../utils/library';
+import { isUpscale } from '../utils/library';
 import { GenerationQueue, MAX_BATCH_SIZE, MAX_PENDING_JOBS } from '../hooks/useGenerationQueue';
 import { usePromptSlots } from '../hooks/usePromptSlots';
 import { useTemplatedPrompt } from '../hooks/useTemplatedPrompt';
@@ -266,7 +266,7 @@ export default function Generate({
   });
 
   const [error, setError] = useState<string | null>(null);
-  // A short confirmation under the buttons (pinned, or a recall that had to reuse this tab).
+  // A short confirmation under the buttons (a recall that had to reuse this tab).
   const [notice, setNotice] = useState<string | null>(null);
   // The recall requests already acted on, so one request can never open two tabs (the effects below
   // re-run on every render until App has cleared the request).
@@ -923,7 +923,7 @@ export default function Generate({
   // image pointing at it follows; a delete took it out of the Library (the queue's own jobs were
   // already updated by the bar's handler).
   useGenerationChanges((change) => {
-    if (change.kind === 'favorite' || change.kind === 'best') {
+    if (change.kind === 'favorite') {
       setSourceImagePath((current) => (current === change.oldPath ? change.imagePath : current));
       setSourceVideoPath((current) => (current === change.oldPath ? change.imagePath : current));
     } else if (change.kind === 'trashed') {
@@ -938,38 +938,10 @@ export default function Generate({
     try {
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
       const { imagePath } = await window.kvgenius.setGenerationFavorite(record.id, favorite);
-      // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
-      queue.updateRecord(record.id, favorite ? { favorite, pinned: true } : { favorite });
+      queue.updateRecord(record.id, { favorite });
       queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
       setSourceImagePath((current) => (current === record.imagePath ? imagePath : current));
       setSourceVideoPath((current) => (current === record.imagePath ? imagePath : current));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /** Marks (or unmarks) a result Best, the tier above favorite. Marking also favorites and pins it, which moves the file. */
-  async function handleToggleBest(record: GenerationRecord) {
-    const best = !record.best;
-    try {
-      const { imagePath } = await window.kvgenius.setGenerationBest(record.id, best);
-      queue.updateRecord(record.id, best ? { best, favorite: true, pinned: true } : { best });
-      queue.relocateFile(record.id, record.imagePath, imagePath, window.kvgenius.imageUrlFor(imagePath));
-      setSourceImagePath((current) => (current === record.imagePath ? imagePath : current));
-      setSourceVideoPath((current) => (current === record.imagePath ? imagePath : current));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /** Pins (or unpins) a result as the example of its prompt - the Library > Prompts gallery. */
-  async function handleTogglePinned(record: GenerationRecord) {
-    const pinned = !record.pinned;
-    try {
-      const { groupSize } = await window.kvgenius.setGenerationPinned(record.id, pinned);
-      queue.updateRecord(record.id, { pinned });
-      setNotice(pinned ? pinNotice(groupSize) : null);
-      setTimeout(() => setNotice(null), 4000);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -1734,8 +1706,6 @@ export default function Generate({
             findRecord={(id) => queue.jobs.find((j) => j.record?.id === id)?.record ?? null}
             onDelete={handleDeleteResult}
             onToggleFavorite={handleToggleFavorite}
-            onTogglePinned={handleTogglePinned}
-            onToggleBest={handleToggleBest}
             onConvertToVideo={handleConvertToVideo}
             onConvertToImage={handleConvertToImage}
             onCancelJob={queue.cancelJob}

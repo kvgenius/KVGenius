@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FAMILY_KIND, GenerationRecord } from '../../shared/types';
 import { Pick, answer, answered, currentPair, isDone, questionsLeft, startTournament, undo, winner } from '../../shared/tournament';
-import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
+import { favoriteTitle } from '../utils/library';
 import CopyButton from './CopyButton';
 import GeneratedVideo from './GeneratedVideo';
 
@@ -11,7 +11,7 @@ interface Props {
   prompt: string;
   /** The items to choose between (same prompt, same kind). */
   records: GenerationRecord[];
-  /** `changed` is true if anything was favorited, pinned or trashed, so the page behind should reload. */
+  /** `changed` is true if anything was favorited or trashed, so the page behind should reload. */
   onClose: (changed: boolean) => void;
 }
 
@@ -20,8 +20,8 @@ const isVideo = (record: GenerationRecord) => FAMILY_KIND[record.modelFamily] ==
 /**
  * Picks the best of a set the eye-doctor way: A or B? The pick stays and is shown against the next,
  * until what is left is the best (see shared/tournament.ts). Keys: ← picks A, → picks B, ↓ neither,
- * Backspace undoes, Esc leaves. At the end the best can be favorited or pinned, and the rest moved to the
- * Trash (never a favorite or a pinned item, and it can be undone).
+ * Backspace undoes, Esc leaves. At the end the best can be favorited, and the rest moved to the
+ * Trash (never a favorite, and it can be undone).
  */
 export default function CompareOverlay({ prompt, records, onClose }: Props) {
   const ids = useMemo(() => records.map((r) => r.id), [records]);
@@ -116,42 +116,16 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
     setError(null);
     try {
       const { imagePath } = await window.kvgenius.setGenerationFavorite(id, !record.favorite);
-      // A favorite is always pinned; un-favoriting leaves the pin as it was.
-      patch(id, { favorite: !record.favorite, imagePath, ...(record.favorite ? {} : { pinned: true }) });
+      patch(id, { favorite: !record.favorite, imagePath });
       changed.current = true;
     } catch (err) {
       fail(err);
     }
   }
 
-  async function handleToggleBest(id: number) {
-    const record = get(id);
-    setError(null);
-    try {
-      const { imagePath } = await window.kvgenius.setGenerationBest(id, !record.best);
-      // Marking Best also favorites and pins it; removing Best leaves it a favorite.
-      patch(id, { best: !record.best, imagePath, ...(record.best ? {} : { favorite: true, pinned: true }) });
-      changed.current = true;
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  async function handleTogglePinned(id: number) {
-    const record = get(id);
-    setError(null);
-    try {
-      await window.kvgenius.setGenerationPinned(id, !record.pinned);
-      patch(id, { pinned: !record.pinned });
-      changed.current = true;
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  // Everything but the best (or, if nothing was good enough, everything) - never a favorite or a pinned item.
+  // Everything but the best (or, if nothing was good enough, everything) - never a favorite.
   const rest = best === null ? ids : ids.filter((id) => id !== best);
-  const protectedCount = rest.filter((id) => get(id).favorite || get(id).pinned).length;
+  const protectedCount = rest.filter((id) => get(id).favorite).length;
 
   async function handleTrashRest() {
     if (rest.length === 0) return;
@@ -163,7 +137,7 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
       setTrashed({
         ids: rest,
         text:
-          `Moved ${result.moved} to the Trash.` + (result.skipped > 0 ? ` ${result.skipped} stayed (favorites or pinned).` : '') +
+          `Moved ${result.moved} to the Trash.` + (result.skipped > 0 ? ` ${result.skipped} stayed (favorites).` : '') +
           (result.failed > 0 ? ` ${result.failed} could not be moved.` : ''),
       });
     } catch (err) {
@@ -245,20 +219,14 @@ export default function CompareOverlay({ prompt, records, onClose }: Props) {
           <div className="compare__actions">
             {bestRecord && (
               <>
-                <button type="button" className={bestRecord.best ? 'primary' : undefined} onClick={() => handleToggleBest(bestRecord.id)} title={bestTitle(bestRecord)}>
-                  {bestRecord.best ? '🏆 Best' : '🏆 Mark best'}
-                </button>
-                <button type="button" onClick={() => handleToggleFavorite(bestRecord.id)} disabled={bestRecord.best} title={favoriteTitle(bestRecord)}>
+                <button type="button" onClick={() => handleToggleFavorite(bestRecord.id)} title={favoriteTitle(bestRecord)}>
                   {bestRecord.favorite ? '★ Favorited' : '☆ Favorite it'}
-                </button>
-                <button type="button" onClick={() => handleTogglePinned(bestRecord.id)} disabled={bestRecord.favorite} title={pinTitle(bestRecord)}>
-                  {bestRecord.pinned ? '📌 Pinned' : '📌 Pin it'}
                 </button>
               </>
             )}
             <button type="button" onClick={handleTrashRest} disabled={busy || rest.length === 0 || trashed !== null}>
               {bestRecord ? `Move the other ${rest.length} to the Trash` : `Move all ${rest.length} to the Trash`}
-              {protectedCount > 0 ? ` (${protectedCount} favorite/pinned stay)` : ''}
+              {protectedCount > 0 ? ` (${protectedCount} favorite stay)` : ''}
             </button>
             <button type="button" onClick={() => setState(startTournament(ids))} disabled={busy || trashed !== null}>
               Compare again

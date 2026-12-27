@@ -91,7 +91,7 @@ test('a favorite lands in the favorites folder, a pin and the flags come along, 
   moveGenerations(f.ctx, [a.id], other);
   const moved = getGenerationById(f.db, a.id)!;
   assert.equal(moved.imagePath, path.join(dirs.images, 'favorites', 'a-2.png'));
-  assert.deepEqual([moved.favorite, moved.pinned], [true, true]);
+  assert.deepEqual(moved.favorite, true);
   assert.equal(fs.readFileSync(path.join(dirs.images, 'favorites', 'a.png'), 'utf8'), 'already here', 'nothing is overwritten');
 });
 
