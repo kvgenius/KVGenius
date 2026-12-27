@@ -14,9 +14,8 @@ import {
   listGenerationRefs,
   listGenerations,
   listImageExtensions,
-  listPinnedGenerations,
+  listFavoriteGenerations,
   setGenerationFavorite,
-  setGenerationPinned,
 } from './db';
 import { getItem, listItems } from './library';
 import { CleanupDeps, runAutoCleanupIfDue } from './cleanupScheduler';
@@ -87,7 +86,7 @@ test('a cleanup only finds old items nobody kept', () => {
   const recent = f.add('recent.png', 5);
   const already = f.add('already.png', 40);
   setGenerationFavorite(f.db, fav.id, true);
-  setGenerationPinned(f.db, pinned.id, true);
+  setGenerationFavorite(f.db, pinned.id, true);
   moveToTrash(f.db, [already.id], f.trash, { now: NOW });
 
   assert.deepEqual(cleanupCandidates(f.db, 1, 30, NOW).map((c) => c.id), [old.id]);
@@ -127,13 +126,13 @@ test('moving to the Trash takes the file and the record out of the Library but k
   assert.equal(trashStats(f.db, 1).count, 1);
 });
 
-test('the automatic cleanup never trashes a favorite or a pinned item', () => {
+test('the automatic cleanup never trashes a favorite', () => {
   const f = fixture();
   const fav = f.add('fav.png', 400);
   const pinned = f.add('pinned.png', 400);
   const plain = f.add('plain.png', 400);
   setGenerationFavorite(f.db, fav.id, true);
-  setGenerationPinned(f.db, pinned.id, true);
+  setGenerationFavorite(f.db, pinned.id, true);
 
   assert.deepEqual(runCleanup(f.db, 1, 30, f.trash, NOW), { moved: 1, skipped: 0, failed: 0 });
   assert.equal(fs.existsSync(fav.file), true);
@@ -142,13 +141,13 @@ test('the automatic cleanup never trashes a favorite or a pinned item', () => {
   assert.equal(getGenerationById(f.db, pinned.id)!.trashedAt, null);
   assert.notEqual(getGenerationById(f.db, plain.id)!.trashedAt, null);
   // A favorite is pinned too, so both are still listed.
-  assert.deepEqual(listPinnedGenerations(f.db, 1).map((r) => r.id).sort(), [fav.id, pinned.id].sort());
+  assert.deepEqual(listFavoriteGenerations(f.db, 1).map((r) => r.id).sort(), [fav.id, pinned.id].sort());
 
   // Asking for them by id without saying the user chose them is also refused, and nothing is trashed twice.
   assert.deepEqual(moveToTrash(f.db, [fav.id, pinned.id, plain.id], f.trash, { now: NOW }), { moved: 0, skipped: 3, failed: 0 });
 });
 
-test('deleting a favorite or pinned item yourself moves it to the Trash, and restoring brings it back as it was', () => {
+test('deleting a favorite yourself moves it to the Trash, and restoring brings it back as it was', () => {
   const f = fixture();
   const favDir = path.join(f.images, 'favorites');
   fs.mkdirSync(favDir);
@@ -158,19 +157,19 @@ test('deleting a favorite or pinned item yourself moves it to the Trash, and res
   f.db.prepare('UPDATE generations SET image_path = ? WHERE id = ?').run(favFile, fav.id);
   setGenerationFavorite(f.db, fav.id, true);
   const pinned = f.add('pinned.png', 1);
-  setGenerationPinned(f.db, pinned.id, true);
+  setGenerationFavorite(f.db, pinned.id, true);
 
   assert.deepEqual(moveToTrash(f.db, [fav.id, pinned.id], f.trash, { now: NOW, includeKept: true }), { moved: 2, skipped: 0, failed: 0 });
   assert.equal(fs.existsSync(favFile), false);
-  assert.deepEqual(listPinnedGenerations(f.db, 1), [], 'a trashed pin is out of Library > Prompts');
+  assert.deepEqual(listFavoriteGenerations(f.db, 1), [], 'a trashed pin is out of Library > Prompts');
   assert.deepEqual(listFavoriteIds(f.db), [], 'the startup favorites sync must leave a trashed favorite in the Trash');
 
   assert.deepEqual(restoreFromTrash(f.db, [fav.id, pinned.id]), { restored: 2, failed: 0 });
   const back = getGenerationById(f.db, fav.id)!;
   assert.equal(back.favorite, true);
   assert.equal(back.imagePath, favFile, 'back in the favorites folder');
-  assert.equal(getGenerationById(f.db, pinned.id)!.pinned, true);
-  assert.deepEqual(listFavoriteIds(f.db), [fav.id]);
+  assert.equal(getGenerationById(f.db, pinned.id)!.favorite, true);
+  assert.deepEqual(listFavoriteIds(f.db).sort(), [fav.id, pinned.id].sort());
 });
 
 test('an item whose file is already gone is still trashed, and two files with one name both survive', () => {

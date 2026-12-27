@@ -33,6 +33,6 @@ export function useCycleIndex(count: number, paused = false, intervalMs = DEFAUL
     };
   }, [count, paused, intervalMs]);
 
-  // The list can shrink under us (an item was unpinned or deleted).
+  // The list can shrink under us (an item was un-favorited or deleted).
   return count > 0 ? index % count : 0;
 }

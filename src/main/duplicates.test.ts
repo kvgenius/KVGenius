@@ -5,12 +5,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  countPinnedWithPrompt,
   findDuplicateGeneration,
   initDatabase,
   insertGeneration,
   listGenerations,
-  setGenerationPinned,
+  setGenerationFavorite,
 } from './db';
 import { moveToTrash } from './trash';
 
@@ -59,25 +58,11 @@ test('a video is a duplicate only with the same length and the same source image
   assert.equal(findDuplicateGeneration(db, 'wan22-i2v', { workspaceId: 1, ...{ ...query, sourceImagePath: null } }), null, 'no source yet: nothing to compare');
 });
 
-test('pinned items with the same prompt form a group of that size', () => {
-  const db = initDatabase(':memory:');
-  const a = add(db, { seed: 1 });
-  const b = add(db, { seed: 2 });
-  const other = add(db, { seed: 3, prompt: 'a blue owl' });
-  setGenerationPinned(db, a.id, true);
-  assert.equal(countPinnedWithPrompt(db, 'a red fox', 1), 1);
-  setGenerationPinned(db, b.id, true);
-  setGenerationPinned(db, other.id, true);
-  assert.equal(countPinnedWithPrompt(db, 'a red fox', 1), 2);
-  setGenerationPinned(db, a.id, false);
-  assert.equal(countPinnedWithPrompt(db, 'a red fox', 1), 1);
-});
-
 test('a stack lists its own pictures for its card to cycle through, the cover first', () => {
   const db = initDatabase(':memory:');
   const items = [1, 2, 3].map((seed) => add(db, { seed }));
   const lone = add(db, { seed: 9, prompt: 'a blue owl' });
-  setGenerationPinned(db, items[0].id, true); // the pinned item becomes the cover
+  setGenerationFavorite(db, items[0].id, true); // the favorite becomes the cover
 
   const list = listGenerations(db, VIDEO_FAMILIES, 'image', 50, null, false, 1, null, { grouped: true });
   const fox = list.find((r) => r.prompt === 'a red fox')!;

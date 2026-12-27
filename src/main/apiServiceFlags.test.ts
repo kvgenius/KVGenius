@@ -12,7 +12,7 @@ import { applyFavorite, FAVORITES_FOLDER } from './favorites';
 import { createWorkspace } from './workspaces';
 import { TOOLS } from '../shared/tools';
 
-/** Favorites and pins through the API: set_item_flags, the favorite / pinned filters, and list_library's group_by. */
+/** Favorites through the API: set_item_flags, the favorite filter, and list_library's group_by. */
 let dir: string;
 let db: DatabaseSync;
 let service: ApiService;
@@ -76,96 +76,24 @@ const genId = (id: string) => Number(id.replace('gen-', ''));
 test('set_item_flags is advertised, with item_ids required', () => {
   const tool = TOOLS.find((t) => t.name === 'set_item_flags');
   assert.ok(tool);
-  assert.deepEqual(tool.inputSchema.required, ['item_ids']);
-  for (const prop of ['favorite', 'pinned', 'best']) assert.ok(prop in tool.inputSchema.properties);
+  assert.deepEqual(tool.inputSchema.required, ['item_ids', 'favorite']);
+  for (const prop of ['favorite']) assert.ok(prop in tool.inputSchema.properties);
   const list = TOOLS.find((t) => t.name === 'list_library')!;
-  for (const prop of ['favorite', 'pinned', 'best', 'group_by']) assert.ok(prop in list.inputSchema.properties, `list_library takes ${prop}`);
+  for (const prop of ['favorite', 'group_by']) assert.ok(prop in list.inputSchema.properties, `list_library takes ${prop}`);
 });
 
-test('best is the top tier: marking it favorites and pins, removing it leaves a favorite, and the tiers refuse contradictions', async () => {
-  const id = await make('the very best one', { batch: 'best' });
-  assert.equal((await call('get_item', { item_id: id, preview: false })).item.best, false);
-
-  const marked = await call('set_item_flags', { item_ids: [id], best: true });
-  assert.deepEqual([marked.items[0].best, marked.items[0].favorite, marked.items[0].pinned], [true, true, true]);
-  assert.match(marked.note, /favorites folder/);
-  assert.equal(path.basename(path.dirname(marked.items[0].path)), FAVORITES_FOLDER, 'marking Best favorites it, which moves the file');
-  assert.ok(fs.existsSync(marked.items[0].path));
-
-  // Nothing below Best can be removed while it is set, and nothing changes when that is asked for.
-  await rejects(service.callTool('set_item_flags', { item_ids: [id], favorite: false }), 'invalid_argument');
-  await rejects(service.callTool('set_item_flags', { item_ids: [id], pinned: false }), 'invalid_argument');
-  await rejects(service.callTool('set_item_flags', { item_ids: [id], best: true, favorite: false }), 'invalid_argument');
-  const kept = getGenerationById(db, genId(id));
-  assert.deepEqual([kept?.best, kept?.favorite, kept?.pinned], [true, true, true]);
-
-  // Removing Best leaves the favorite (and the file where it is); with it, un-favoriting works in one call.
-  const unBest = await call('set_item_flags', { item_ids: [id], best: false });
-  assert.deepEqual([unBest.items[0].best, unBest.items[0].favorite, unBest.items[0].pinned], [false, true, true]);
-  assert.equal(unBest.items[0].path, marked.items[0].path);
-  const unFavorite = await call('set_item_flags', { item_ids: [id], best: false, favorite: false });
-  assert.deepEqual([unFavorite.items[0].best, unFavorite.items[0].favorite, unFavorite.items[0].pinned], [false, false, true]);
-
-  // Best alone, from a plain item, does all three.
-  const plain = await make('best straight from plain', { batch: 'best' });
-  const direct = await call('set_item_flags', { item_ids: [plain], best: true });
-  assert.deepEqual([direct.items[0].best, direct.items[0].favorite, direct.items[0].pinned], [true, true, true]);
-  await call('set_item_flags', { item_ids: [id, plain], best: false, favorite: false, pinned: false });
-  assert.deepEqual(
-    [id, plain].map((x) => [getGenerationById(db, genId(x))?.best, getGenerationById(db, genId(x))?.favorite, getGenerationById(db, genId(x))?.pinned]),
-    [[false, false, false], [false, false, false]]
-  );
-});
-
-test('list_library filters by best, and a best covers its prompt group', async () => {
-  const a = await make('best filter a', { batch: 'bestfilter' });
-  const b = await make('best filter a', { batch: 'bestfilter' });
-  const c = await make('best filter a', { batch: 'bestfilter' });
-  await call('set_item_flags', { item_ids: [a], best: true });
-  await call('set_item_flags', { item_ids: [b], favorite: true });
-  const ids = async (extra: Record<string, unknown>) => (await call('list_library', { batch: 'bestfilter', ...extra })).items.map((i: any) => i.id).sort();
-  assert.deepEqual(await ids({ best: true }), [a]);
-  assert.deepEqual(await ids({ best: false }), [b, c].sort());
-  assert.deepEqual(await ids({ favorite: true }), [a, b].sort(), 'a best is a favorite too');
-  await rejects(service.callTool('list_library', { best: 'yes' }), 'invalid_argument');
-
-  const group = (await call('list_library', { batch: 'bestfilter', group_by: 'prompt' })).groups[0];
-  assert.deepEqual([group.count, group.best, group.favorites, group.pinned], [3, 1, 2, 2]);
-  assert.equal(group.cover.id, a, 'the best is the cover, ahead of the newer favorite and the newest');
-});
-
-test('items show favorite and pinned (false at first), and set_item_flags changes them', async () => {
+test('items show favorite (false at first), and set_item_flags changes it', async () => {
   const id = await make('a page of a cat', { batch: 'book' });
-  const fresh = (await call('get_item', { item_id: id, preview: false })).item;
-  assert.deepEqual([fresh.favorite, fresh.pinned], [false, false]);
+  assert.equal((await call('get_item', { item_id: id, preview: false })).item.favorite, false);
 
-  const result = await call('set_item_flags', { item_ids: [id], favorite: true, pinned: true });
+  const result = await call('set_item_flags', { item_ids: [id], favorite: true });
   assert.equal(result.updated, 1);
-  assert.deepEqual([result.items[0].favorite, result.items[0].pinned], [true, true]);
+  assert.equal(result.items[0].favorite, true);
   assert.match(result.note, /favorites folder/);
-
-  const again = (await call('get_item', { item_id: id, preview: false })).item;
-  assert.deepEqual([again.favorite, again.pinned], [true, true]);
   assert.equal(getGenerationById(db, genId(id))?.favorite, true);
-  assert.ok(getGenerationById(db, genId(id))?.pinned);
 
-  // A favorite is always pinned: it cannot be unpinned while it stays a favorite, and nothing changes when that is asked for.
-  await rejects(service.callTool('set_item_flags', { item_ids: [id], pinned: false }), 'invalid_argument');
-  await rejects(service.callTool('set_item_flags', { item_ids: [id], favorite: true, pinned: false }), 'invalid_argument');
-  assert.deepEqual([getGenerationById(db, genId(id))?.favorite, getGenerationById(db, genId(id))?.pinned], [true, true]);
-
-  // Un-favoriting leaves the pin; the pin can then be removed.
-  const unfavorited = await call('set_item_flags', { item_ids: [id], favorite: false });
-  assert.deepEqual([unfavorited.items[0].favorite, unfavorited.items[0].pinned], [false, true]);
-  const unpinned = await call('set_item_flags', { item_ids: [id], pinned: false });
-  assert.deepEqual([unpinned.items[0].favorite, unpinned.items[0].pinned], [false, false]);
-  assert.equal(unpinned.note, undefined);
-
-  // Favoriting alone pins too, and favorite + unpin together is fine once the favorite is being removed.
-  const favoritedOnly = await call('set_item_flags', { item_ids: [id], favorite: true });
-  assert.deepEqual([favoritedOnly.items[0].favorite, favoritedOnly.items[0].pinned], [true, true]);
-  const both = await call('set_item_flags', { item_ids: [id], favorite: false, pinned: false });
-  assert.deepEqual([both.items[0].favorite, both.items[0].pinned], [false, false]);
+  const off = await call('set_item_flags', { item_ids: [id], favorite: false });
+  assert.equal(off.items[0].favorite, false);
 });
 
 test('favoriting moves the file into the favorites folder, un-favoriting moves it back, and the item reports the new path', async () => {
@@ -203,11 +131,11 @@ test('set_item_flags validates everything first: a bad id, an import, an app ite
   const uiJob = queue.submit({ family: 'z-image', params: { prompt: 'SECRET', width: 512, height: 512, seed: 1, steps: 4, cfg: 1 }, source: 'ui' });
   await drain();
   const uiGen = `gen-${(await queue.wait(uiJob.id)).generationId}`;
-  const missing = await service.callTool('set_item_flags', { item_ids: ['gen-999998'], pinned: true }).catch((e) => e as ApiError);
-  const err = await service.callTool('set_item_flags', { item_ids: [uiGen], pinned: true }).catch((e) => e as ApiError);
+  const missing = await service.callTool('set_item_flags', { item_ids: ['gen-999998'], favorite: true }).catch((e) => e as ApiError);
+  const err = await service.callTool('set_item_flags', { item_ids: [uiGen], favorite: true }).catch((e) => e as ApiError);
   assert.ok(err instanceof ApiError && err.code === 'not_found');
   assert.equal(err.message.replace(uiGen, 'X'), (missing as ApiError).message.replace('gen-999998', 'X'));
-  assert.equal(getGenerationById(db, genId(uiGen))?.pinned, false, 'the app item was not pinned');
+  assert.equal(getGenerationById(db, genId(uiGen))?.favorite, false, 'the app item was not favorited');
 });
 
 test('set_item_flags flags several items at once (duplicates counted once)', async () => {
@@ -218,32 +146,27 @@ test('set_item_flags flags several items at once (duplicates counted once)', asy
   assert.ok(result.items.every((i: any) => i.favorite));
 });
 
-test('list_library filters by favorite and pinned, and flag filters leave imports out', async () => {
+test('list_library filters by favorite, and the filter leaves imports out', async () => {
   const keep = await make('filter keep', { batch: 'filter' });
-  const pin = await make('filter pin', { batch: 'filter' });
   const plain = await make('filter plain', { batch: 'filter' });
   const folder = path.join(dir, 'impf');
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, 'b.png'), 'x');
   await call('import_folder', { path: folder, batch: 'filter' });
   await call('set_item_flags', { item_ids: [keep], favorite: true });
-  await call('set_item_flags', { item_ids: [pin], pinned: true });
 
   const ids = async (extra: Record<string, unknown>) => (await call('list_library', { batch: 'filter', ...extra })).items.map((i: any) => i.id).sort();
   assert.deepEqual(await ids({ favorite: true }), [keep]);
-  assert.deepEqual(await ids({ pinned: true }), [keep, pin].sort(), 'a favorite is pinned too');
-  assert.deepEqual(await ids({ favorite: false, pinned: false }), [plain]);
-  assert.deepEqual(await ids({ favorite: false }), [pin, plain].sort());
-  assert.equal((await ids({})).length, 4, 'with no flag filter the import is listed');
+  assert.deepEqual(await ids({ favorite: false }), [plain]);
+  assert.equal((await ids({})).length, 3, 'with no flag filter the import is listed');
   await rejects(service.callTool('list_library', { favorite: 'yes' }), 'invalid_argument');
 });
 
-test('list_library group_by prompt collects candidates per prompt, with counts and a cover (favorite > pinned > newest)', async () => {
+test('list_library group_by prompt collects candidates per prompt, with counts and a cover (favorite > newest)', async () => {
   const page1 = [await make('page one: a fox', { batch: 'grp' }), await make('page one: a fox', { batch: 'grp' }), await make('page one: a fox', { batch: 'grp' })];
   const page2 = [await make('page two: an owl', { batch: 'grp' }), await make('page two: an owl', { batch: 'grp' })];
   const single = await make('page three: a bear', { batch: 'grp' });
   await call('set_item_flags', { item_ids: [page1[0]], favorite: true });
-  await call('set_item_flags', { item_ids: [page1[1]], pinned: true });
 
   const result = await call('list_library', { batch: 'grp', group_by: 'prompt' });
   assert.equal(result.group_by, 'prompt');
@@ -252,8 +175,7 @@ test('list_library group_by prompt collects candidates per prompt, with counts a
   const fox = result.groups[2];
   assert.equal(fox.count, 3);
   assert.equal(fox.favorites, 1);
-  assert.equal(fox.pinned, 2, 'the favorite is pinned too');
-  assert.equal(fox.cover.id, page1[0], 'the favorite (the higher tier) is the cover, ahead of the plain pin');
+  assert.equal(fox.cover.id, page1[0], 'the favorite is the cover, ahead of the newest');
   assert.deepEqual(fox.item_ids, [...page1].reverse(), 'newest first');
   const owl = result.groups[1];
   assert.equal(owl.cover.id, page2[1], 'with no flags the newest is the cover');

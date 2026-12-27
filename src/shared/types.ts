@@ -70,12 +70,8 @@ export interface GenerationRecord {
   modelFamily: string;
   imagePath: string;
   favorite: boolean;
-  /** The top tier, above favorite: one of the very best. A best is always a favorite (and so pinned). */
-  best: boolean;
   /** The workspace this item belongs to (see shared/workspaces.ts). */
   workspaceId: number;
-  /** Marked as the representative example of its prompt - these make up Library > Prompts. */
-  pinned: boolean;
   /** Video only: the app's kept copy of the image the video was made from, so Re-rack can re-run it
    * in place. Null for videos made before this was kept, and for everything that is not a video. */
   sourceImagePath: string | null;
@@ -125,8 +121,6 @@ export interface LibraryListOptions {
   origins?: OriginKind[];
   /** Only pictures made with any of these styles or elements (see styleTags); none or empty = all. Videos are not filtered by it. */
   styles?: string[];
-  /** Only items marked Best (the top tier, above favorite). */
-  best?: boolean;
   /** Counts only: the origin filter of each tab, since each tab keeps its own. Used in place of `origins`
    * for a kind that has an entry. */
   originsByKind?: Partial<Record<GenerationKind, OriginKind[]>>;
@@ -223,8 +217,6 @@ export interface GenerationRef {
   id: number;
   imagePath: string;
   favorite: boolean;
-  best: boolean;
-  pinned: boolean;
 }
 
 /** A picture kept for the results made from it (Library > Sources): its kept copy, what used it, and
@@ -423,9 +415,6 @@ export interface KVGeniusAPI {
   /** Favoriting moves the output file into a `favorites` subfolder (and unfavoriting moves it back),
    * so this returns the file's - possibly new - path. */
   setGenerationFavorite: (id: number, favorite: boolean) => Promise<{ imagePath: string }>;
-  /** Marks or unmarks Best, the tier above favorite: marking also favorites (moving the file, hence the path) and pins; unmarking
-   * leaves it a favorite. A best cannot be un-favorited (that call throws) until its Best is removed. */
-  setGenerationBest: (id: number, best: boolean) => Promise<{ imagePath: string }>;
   imageUrlFor: (imagePath: string) => string;
   /** Like imageUrlFor, but a small copy for a grid card (full size for a video, a GIF or anything that cannot be shrunk). */
   thumbUrlFor: (imagePath: string) => string;
@@ -466,14 +455,10 @@ export interface KVGeniusAPI {
   saveGenerationAs: (imagePath: string) => Promise<boolean>;
 
   /** Pins a generation as a representative example of its prompt (Library > Prompts), or unpins it. */
-  /** Pins or unpins. `groupSize` is how many pinned items now have this exact prompt (they share one
-   * tile under Library > Prompts); 1 means this is the only one, 0 means it was unpinned. */
-  setGenerationPinned: (id: number, pinned: boolean) => Promise<{ groupSize: number }>;
-  // A favorite is the higher tier and is always pinned: favoriting pins too, un-favoriting leaves the pin, and a favorite cannot be unpinned (that call throws).
   /** An existing Library item that generating these settings again would only repeat, or null. */
   findDuplicateGeneration: (family: string, params: GenerationParams) => Promise<GenerationRecord | null>;
-  /** Every pinned generation in the current workspace, most recently pinned first. */
-  listPinnedGenerations: () => Promise<GenerationRecord[]>;
+  /** Every favorite in the current workspace, most recently favorited first. */
+  listFavoriteGenerations: () => Promise<GenerationRecord[]>;
 
   /** Deleting is two steps: items go to the Trash (no confirmation - they can be restored), and emptying
    * the Trash sends the files to the operating system's Recycle Bin. Both can also run on a schedule,
@@ -482,11 +467,11 @@ export interface KVGeniusAPI {
     workspaceId: number,
     patch: Partial<Pick<CleanupSettings, 'autoTrashEnabled' | 'olderThanDays' | 'autoEmptyEnabled' | 'trashRetentionDays'>>
   ) => Promise<CleanupSettings>;
-  /** How many items (and bytes) a cleanup of items older than `days` would move: not favorited, not pinned. */
+  /** How many items (and bytes) a cleanup of items older than `days` would move: not favorited. */
   previewCleanup: (workspaceId: number, days: number) => Promise<TrashStats>;
-  /** Moves those items to the Trash. Never a favorite or pinned item. */
+  /** Moves those items to the Trash. Never a favorite. */
   runCleanup: (workspaceId: number, days: number) => Promise<TrashMoveResult>;
-  /** Moves the given generations to the Trash. Favorites and pinned items are skipped unless
+  /** Moves the given generations to the Trash. Favorites are skipped unless
    * `includeKept` - set it only for something the user deleted item by item. */
   trashGenerations: (ids: number[], options?: { includeKept?: boolean }) => Promise<TrashMoveResult>;
   /** The Trash of one workspace (the current one when none is given). */

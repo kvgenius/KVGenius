@@ -1,7 +1,7 @@
 import { CleanupSettings } from './cleanup';
 
 /**
- * A workspace is a whole, separate library: its own images, videos, pinned prompts, kept sources,
+ * A workspace is a whole, separate library: its own images, videos, favorite prompts, kept sources,
  * trash and queue history, its own elements, and optionally its own theme and cleanup rules. The app
  * opens on a grid of them, and everything below that grid works inside one workspace at a time.
  *

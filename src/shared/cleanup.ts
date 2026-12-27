@@ -3,7 +3,7 @@
  * last step:
  *
  *   1. Deleting an item in the app - or the cleanup, which moves items older than N days that were
- *      not favorited or pinned - only moves it to the Trash (a folder inside the app's own data).
+ *      not favorited - only moves it to the Trash (a folder inside the app's own data).
  *      It can be restored from there.
  *   2. Emptying the Trash sends the files to the operating system's Recycle Bin.
  *
@@ -14,7 +14,7 @@
 export interface CleanupSettings {
   /** Step 1 by itself, about once a day: move old items nobody kept to the Trash. Off unless turned on. */
   autoTrashEnabled: boolean;
-  /** Items older than this many days (and not favorited or pinned) are moved to the Trash. */
+  /** Items older than this many days (and not favorited) are moved to the Trash. */
   olderThanDays: number;
   /** Step 2 by itself, about once a day: send items that have sat in the Trash long enough to the Recycle Bin. */
   autoEmptyEnabled: boolean;
@@ -49,7 +49,7 @@ export interface TrashStats {
 /** What moving items to the Trash did. */
 export interface TrashMoveResult {
   moved: number;
-  /** Left alone because it was a favorite or pinned and the caller protects those, or already in the Trash. */
+  /** Left alone because it was a favorite and the caller protects those, or already in the Trash. */
   skipped: number;
   /** Could not be moved (the file is locked, on another drive, ...). */
   failed: number;

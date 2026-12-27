@@ -1301,7 +1301,7 @@ button.copy-button.prompt-tile__copy.prompt-tile__copy--image {
     8px 8px 0 0 var(--color-border);
 }
 
-/* The tags of a card (stack count, how it was made, Hidden, pinned) in a row under the picture, so they never cover it. */
+/* The tags of a card (stack count, how it was made, Hidden) in a row under the picture, so they never cover it. */
 .library-card__badges {
   display: flex;
   flex-wrap: wrap;
@@ -1509,11 +1509,6 @@ span.cycle-fade {
   color: #ffd54a;
 }
 
-.library-card__pinned-badge {
-  padding: 2px 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  background: rgba(0, 0, 0, 0.7);
 }
 
 .library-card__play-badge {
@@ -1562,7 +1557,7 @@ span.cycle-fade {
 }
 
 /* Fold-away and close sit on the title row; the actions get a row of their own, sharing it
-   evenly, so long labels ("Favorited" + "Pinned" + "Unhide") never push anything off the edge. */
+   evenly, so long labels ("Favorited" + "Unhide") never push anything off the edge. */
 .library-panel__window-buttons {
   display: flex;
   gap: 6px;
@@ -2004,7 +1999,7 @@ button.copy-button.lightbox__copy {
   color: var(--color-text-muted);
 }
 
-/* Prompts page: the pinned generations. */
+/* Prompts page: the favorites. */
 .prompt-library__toolbar {
   display: flex;
   flex-wrap: wrap;

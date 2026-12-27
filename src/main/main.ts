@@ -77,10 +77,8 @@ import {
   listStyleTags,
   listImageExtensions,
   moveLegacyOutput,
-  setGenerationPinned,
-  countPinnedWithPrompt,
   findDuplicateGeneration,
-  listPinnedGenerations,
+  listFavoriteGenerations,
   listKeptSources,
 } from './db';
 import {
@@ -134,7 +132,7 @@ import { isImageFileName } from '../shared/imageFiles';
 import { Resizer, isPosterable, limitConcurrency, thumbnailFor } from './thumbnails';
 import { MEDIA_SCHEME, MEDIA_SCHEME_PRIVILEGES, VIDEO_EXTENSIONS, handleMediaRequest, isAllowedMediaPath } from './mediaProtocol';
 import { MediaServer, startMediaServer } from './mediaServer';
-import { applyBest, applyFavorite, syncFavoriteFiles } from './favorites';
+import { applyFavorite, syncFavoriteFiles } from './favorites';
 import {
   deleteFromTrash,
   emptyTrash,
@@ -359,7 +357,6 @@ function cleanListOptions(options: LibraryListOptions | undefined): LibraryListO
     origins: cleanOrigins(options?.origins),
     originsByKind: { image: cleanOrigins(options?.originsByKind?.image), video: cleanOrigins(options?.originsByKind?.video) },
     styles: Array.isArray(options?.styles) ? options.styles.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, 50) : [],
-    best: options?.best === true,
   };
 }
 
@@ -857,11 +854,6 @@ function registerIpcHandlers(): void {
     return applyFavorite(db, id, !!favorite, outputDirsOf, videoFamilies);
   });
 
-  ipcMain.handle('setGenerationBest', (_event, id: number, best: boolean) => {
-    if (!db) throw new Error('Database not initialized');
-    return applyBest(db, id, !!best, outputDirsOf, videoFamilies);
-  });
-
   ipcMain.handle('imageUrlFor', (_event, imagePath: string) => imageUrlFor(imagePath));
 
   // A picture's own width and height, so Generate can size the output to its shape. Only for files the app may show.
@@ -996,13 +988,6 @@ function registerIpcHandlers(): void {
     return true;
   });
 
-  ipcMain.handle('setGenerationPinned', (_event, id: number, pinned: boolean) => {
-    if (!db) throw new Error('Database not initialized');
-    setGenerationPinned(db, id, !!pinned);
-    const record = getGenerationById(db, id);
-    return { groupSize: pinned && record ? countPinnedWithPrompt(db, record.prompt, record.workspaceId) : 0 };
-  });
-
   // Would generating these settings only repeat something already in the Library? (Generate's button asks.)
   ipcMain.handle('findDuplicateGeneration', (_event, family: string, params: GenerationParams) => {
     if (!db) throw new Error('Database not initialized');
@@ -1027,9 +1012,9 @@ function registerIpcHandlers(): void {
     });
   });
 
-  ipcMain.handle('listPinnedGenerations', () => {
+  ipcMain.handle('listFavoriteGenerations', () => {
     if (!db) throw new Error('Database not initialized');
-    return listPinnedGenerations(db, currentWorkspaceId(db));
+    return listFavoriteGenerations(db, currentWorkspaceId(db));
   });
 
   // Library cleanup and the Trash. The retention rules belong to each workspace (they come with the workspace list), and
@@ -1059,7 +1044,7 @@ function registerIpcHandlers(): void {
   });
 
   // Deleting in the app moves to the Trash (no confirmation: it can be restored from there). Favorites and
-  // pinned items are only moved when the caller says the user asked for that item specifically.
+  // favorites are only moved when the caller says the user asked for that item specifically.
   ipcMain.handle('trashGenerations', (_event, ids: number[], options?: { includeKept?: boolean }) => {
     if (!db) throw new Error('Database not initialized');
     return moveToTrash(db, cleanIds(ids), (id) => dirsOf(id).trash, { includeKept: options?.includeKept === true });

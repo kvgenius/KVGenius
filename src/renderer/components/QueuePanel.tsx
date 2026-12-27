@@ -7,7 +7,7 @@ import { keptFilesOf, useMissingSources } from '../hooks/useMissingSources';
 import { videoQualityFromCfg } from '../../shared/videoQuality';
 import { Job, JobKind, ProgressInfo } from '../hooks/useGenerationQueue';
 import { formatDuration } from '../utils/format';
-import { bestTitle, favoriteTitle, pinTitle } from '../utils/library';
+import { favoriteTitle } from '../utils/library';
 import { describeProgress } from '../utils/progressModel';
 import { framesToSeconds } from '../utils/video';
 import ExpandButton from './Lightbox';
@@ -32,11 +32,9 @@ interface Props {
   activeDetailsId: number | null;
   /** Open (or close) the details panel for a finished result. */
   onOpenDetails: (record: GenerationRecord) => void;
-  /** A short confirmation of the last action taken on a finished result (pinned, moved to the Trash). */
+  /** A short confirmation of the last action taken on a finished result (moved to the Trash). */
   notice: string | null;
   onToggleFavorite: (record: GenerationRecord) => void;
-  onTogglePinned: (record: GenerationRecord) => void;
-  onToggleBest: (record: GenerationRecord) => void;
   /** Move a finished result to the Trash. */
   onDelete: (record: GenerationRecord) => void;
   /** Pull a completed result's exact prompt and settings back into the form. */
@@ -116,8 +114,6 @@ export default function QueuePanel({
   activeDetailsId,
   onOpenDetails,
   onToggleFavorite,
-  onTogglePinned,
-  onToggleBest,
   onDelete,
   onRerack,
 }: Props) {
@@ -399,7 +395,6 @@ export default function QueuePanel({
                         type="button"
                         className={`library-card__fav${job.record.favorite ? ' library-card__fav--on' : ''}`}
                         onClick={() => onToggleFavorite(job.record)}
-                        disabled={job.record.best}
                         title={favoriteTitle(job.record)}
                       >
                         {job.record.favorite ? '★' : '☆'}
@@ -431,23 +426,6 @@ export default function QueuePanel({
                           ↺ Re-rack
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className={`queue-done__icon${job.record.pinned ? ' queue-done__icon--on' : ''}`}
-                        onClick={() => onTogglePinned(job.record)}
-                        disabled={job.record.favorite}
-                        title={pinTitle(job.record)}
-                      >
-                        📌
-                      </button>
-                      <button
-                        type="button"
-                        className={`queue-done__icon${job.record.best ? ' queue-done__icon--on' : ''}`}
-                        onClick={() => onToggleBest(job.record)}
-                        title={bestTitle(job.record)}
-                      >
-                        🏆
-                      </button>
                       <button
                         type="button"
                         className="queue-done__icon"

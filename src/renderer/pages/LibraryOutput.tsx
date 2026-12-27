@@ -25,7 +25,7 @@ import { justifyRows, rowSizeHint } from '../utils/justifiedRows';
 import CardSizeSlider from '../components/CardSizeSlider';
 import { useCardScale } from '../hooks/useCardScale';
 import { useScrollKeeper } from '../hooks/useScrollKeeper';
-import { favoriteTitle, pinNotice } from '../utils/library';
+import { favoriteTitle } from '../utils/library';
 
 const PAGE_SIZE = 60;
 const TARGET_ROW_HEIGHT = 260;
@@ -44,7 +44,7 @@ function kindOf(record: GenerationRecord): GenerationKind {
 }
 
 function refOf(record: GenerationRecord): GenerationRef {
-  return { id: record.id, imagePath: record.imagePath, favorite: record.favorite, best: record.best, pinned: record.pinned };
+  return { id: record.id, imagePath: record.imagePath, favorite: record.favorite };
 }
 
 /** A card's picture box. A stack's card cycles through its pictures - resting while the pointer is over
@@ -66,8 +66,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
   const [tab, setTab] = useState<GenerationKind>('image');
   const [cardScale, setCardScale] = useCardScale();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  // Only the very best (the top tier above favorite). Applies on top of the other filters.
-  const [bestOnly, setBestOnly] = useState(false);
   // Search over prompt text: what is typed, and what the list is using (a moment behind, so each keystroke is not a query).
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
@@ -143,10 +141,10 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
   // Showing stacks right now (grouping is on and none is open): items are stack covers, and the counts are stacks.
   const stacking = grouped && openPrompt === null;
   const listOptions = useMemo<LibraryListOptions>(
-    () => ({ grouped: stacking, prompt: openPrompt, origins, search, styles: styleFilter, best: bestOnly }),
+    () => ({ grouped: stacking, prompt: openPrompt, origins, search, styles: styleFilter }),
     // styleFilter is a new array each render for the video tab; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stacking, openPrompt, origins, search, bestOnly, styleFilter.join('|')]
+    [stacking, openPrompt, origins, search, styleFilter.join('|')]
   );
 
   const loadPage = useCallback(
@@ -226,7 +224,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
     }
     let cancelled = false;
     window.kvgenius
-      .countGenerations(favoritesOnly, extension, { originsByKind: originsByTab, search, styles: styleFilter, best: bestOnly })
+      .countGenerations(favoritesOnly, extension, { originsByKind: originsByTab, search, styles: styleFilter })
       .then((c) => {
         if (!cancelled) setItemCounts(c);
       })
@@ -235,7 +233,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stacking, selecting, favoritesOnly, bestOnly, extension, originsByTab, search, reloadKey, styleFilter.join('|')]);
+  }, [stacking, selecting, favoritesOnly, extension, originsByTab, search, reloadKey, styleFilter.join('|')]);
 
   // The file types offered in the filter. A type whose last image was deleted drops out of the list,
   // and the filter goes back to "all" if it was set to that type.
@@ -347,7 +345,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
           before,
           favoritesOnly,
           tab === 'image' ? extension : null,
-          { prompt, origins, search, styles: styleFilter, best: bestOnly }
+          { prompt, origins, search, styles: styleFilter }
         );
         items.push(...page);
         if (page.length < 200) break;
@@ -370,7 +368,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
    * just the ones cycling on its card); anything else is just itself. */
   async function refsFor(record: GenerationRecord): Promise<GenerationRef[]> {
     if (!isStack(record)) return [refOf(record)];
-    return window.kvgenius.listGenerationRefs(tab, favoritesOnly, tab === 'image' ? extension : null, { prompt: record.prompt, origins, search, styles: styleFilter, best: bestOnly });
+    return window.kvgenius.listGenerationRefs(tab, favoritesOnly, tab === 'image' ? extension : null, { prompt: record.prompt, origins, search, styles: styleFilter });
   }
 
   /** Selects what a card stands for, or - when all of it is already selected - deselects it. */
@@ -435,7 +433,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
         origins,
         search,
         styles: styleFilter,
-        best: bestOnly,
       });
       setSelection(new Map(refs.map((ref) => [ref.id, ref])));
     } catch (err) {
@@ -480,25 +477,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       toggleSelected(record);
       anchorId.current = record.id;
     }
-  }
-
-  /** Pins (or unpins) a generation as the example of its prompt - the Library > Prompts gallery. */
-  async function handleTogglePinned(record: GenerationRecord) {
-    const pinned = !record.pinned;
-    let groupSize: number;
-    try {
-      ({ groupSize } = await window.kvgenius.setGenerationPinned(record.id, pinned));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return;
-    }
-    setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, pinned } : r)));
-    borrow.patch(record.id, { pinned });
-    setSelection((prev) => {
-      const ref = prev.get(record.id);
-      return ref ? new Map(prev).set(record.id, { ...ref, pinned }) : prev;
-    });
-    setNotice(pinned ? pinNotice(groupSize) : null);
   }
 
   function handleRecreate(record: GenerationRecord) {
@@ -552,36 +530,16 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
         if (change.kind !== 'created') keepView.hold([change.id]);
         setReloadKey((k) => k + 1);
         break;
-      case 'pinned':
-        setRecords((prev) => prev.map((r) => (r.id === change.id ? { ...r, pinned: change.pinned } : r)));
-        break;
       case 'favorite': {
         if (favoritesOnly && !change.favorite) {
           setReloadKey((k) => k + 1);
           break;
         }
         const { id, favorite, imagePath } = change;
-        // A favorite is always pinned; un-favoriting leaves the pin as it was.
-        const pin = favorite ? { pinned: true } : {};
-        setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, favorite, imagePath, ...pin } : r)));
+        setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, favorite, imagePath } : r)));
         setSelection((prev) => {
           const ref = prev.get(id);
-          return ref ? new Map(prev).set(id, { ...ref, imagePath, favorite, ...pin }) : prev;
-        });
-        break;
-      }
-      case 'best': {
-        // Marking Best also favorited and pinned it; removing it leaves a favorite. In the Best view, either way the list changes.
-        if (bestOnly) {
-          setReloadKey((k) => k + 1);
-          break;
-        }
-        const { id, best, imagePath } = change;
-        const tiers = best ? { favorite: true, pinned: true } : {};
-        setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, best, imagePath, ...tiers } : r)));
-        setSelection((prev) => {
-          const ref = prev.get(id);
-          return ref ? new Map(prev).set(id, { ...ref, best, imagePath, ...tiers }) : prev;
+          return ref ? new Map(prev).set(id, { ...ref, imagePath, favorite }) : prev;
         });
         break;
       }
@@ -597,8 +555,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
 
   async function handleToggleFavorite(record: GenerationRecord) {
     const favorite = !record.favorite;
-    // A favorite is always pinned, so favoriting pins too (un-favoriting leaves the pin).
-    const pin = favorite ? { pinned: true } : {};
     let imagePath: string;
     try {
       // Favoriting moves the file into the favorites folder (and back), so its path can change.
@@ -611,41 +567,13 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       // Un-favoriting from the favorites view: it no longer belongs in this list.
       forgetIds([record.id], kindOf(record));
     } else {
-      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, favorite, imagePath, ...pin } : r)));
+      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, favorite, imagePath } : r)));
     }
-    borrow.patch(record.id, { favorite, imagePath, ...pin });
+    borrow.patch(record.id, { favorite, imagePath });
     setSelection((prev) => {
       const ref = prev.get(record.id);
-      return ref ? new Map(prev).set(record.id, { ...ref, imagePath, favorite, ...pin }) : prev;
+      return ref ? new Map(prev).set(record.id, { ...ref, imagePath, favorite }) : prev;
     });
-    // The Prompts page lists what is pinned, so tell it a new favorite arrived there too.
-    if (favorite && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
-  }
-
-  /** Marks (or unmarks) Best, the tier above favorite. Marking also favorites and pins it (moving the file); unmarking leaves a favorite. */
-  async function handleToggleBest(record: GenerationRecord) {
-    const best = !record.best;
-    const tiers = best ? { favorite: true, pinned: true } : {};
-    let imagePath: string;
-    try {
-      ({ imagePath } = await window.kvgenius.setGenerationBest(record.id, best));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return;
-    }
-    if (bestOnly && !best) {
-      // Removing Best from the Best view: it no longer belongs in this list.
-      forgetIds([record.id], kindOf(record));
-    } else {
-      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, best, imagePath, ...tiers } : r)));
-    }
-    borrow.patch(record.id, { best, imagePath, ...tiers });
-    setSelection((prev) => {
-      const ref = prev.get(record.id);
-      return ref ? new Map(prev).set(record.id, { ...ref, best, imagePath, ...tiers }) : prev;
-    });
-    // The Prompts page lists what is pinned, so tell it a new best arrived there too.
-    if (best && !record.pinned) announceGenerationChange({ kind: 'pinned', id: record.id, pinned: true });
   }
 
   // A finished upscale is a new image: put it at the top of the list without a reload.
@@ -659,7 +587,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       if (!isUpscaleFamily(job.family) || job.status !== 'done' || job.isRecall || !job.record || merged.has(job.id)) continue;
       merged.add(job.id);
       const made = job.record;
-      if (favoritesOnly || bestOnly) setNotice(`An upscale finished - it is not a ${bestOnly ? 'best' : 'favorite'}, so turn off the ${bestOnly ? 'Best' : 'Favorites'} filter to see it.`);
+      if (favoritesOnly) setNotice('An upscale finished - it is not a favorite, so turn off the Favorites filter to see it.');
       const fits = matchesFilters(made, job.kind);
       if (stacking) {
         // It has its source's prompt, so it joins a stack: load the stacks again to show that.
@@ -668,13 +596,13 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       }
       // Inside an opened stack, only what has that prompt belongs.
       if (openPrompt !== null && made.prompt !== openPrompt) continue;
-      if (tab === job.kind && !favoritesOnly && !bestOnly && fits) {
+      if (tab === job.kind && !favoritesOnly && fits) {
         setRecords((prev) => (prev.some((r) => r.id === made.id) ? prev : [made, ...prev]));
       }
-      if (fits && !bestOnly) setCounts((prev) => ({ ...prev, [job.kind]: prev[job.kind] + 1 }));
+      if (fits) setCounts((prev) => ({ ...prev, [job.kind]: prev[job.kind] + 1 }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue.jobs, tab, favoritesOnly, bestOnly, extension, originsByTab, stacking, openPrompt]);
+  }, [queue.jobs, tab, favoritesOnly, extension, originsByTab, stacking, openPrompt]);
 
   /** A GIF was made from a video: it is a new image, so fold it into the list as it is filtered. */
   function handleGifMade(made: GenerationRecord) {
@@ -686,14 +614,14 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
       return;
     }
     if (openPrompt !== null && made.prompt !== openPrompt) return;
-    if (tab === 'image' && !favoritesOnly && !bestOnly && fits) {
+    if (tab === 'image' && !favoritesOnly && fits) {
       setRecords((prev) => [made, ...prev]);
     }
-    if (fits && !bestOnly) setCounts((prev) => ({ ...prev, image: prev.image + 1 }));
+    if (fits) setCounts((prev) => ({ ...prev, image: prev.image + 1 }));
   }
 
   // Delete moves to the Trash with no confirmation: it can be undone right here, or restored later from
-  // Library > Trash. Favorites and pinned items go too - the user asked for these ones.
+  // Library > Trash. Favorites go too - the user asked for these ones.
   async function handleDelete(record: GenerationRecord) {
     try {
       const result = await window.kvgenius.trashGenerations([record.id], { includeKept: true });
@@ -818,7 +746,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
                   e.stopPropagation();
                   void handleToggleFavorite(record);
                 }}
-                disabled={record.best}
                 title={favoriteTitle(record)}
               >
                 {record.favorite ? '★' : '☆'}
@@ -826,7 +753,7 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
             )}
           </CardMedia>
           {/* The tags sit under the picture, so they never cover it. */}
-          {(stack || record.pinned || record.styleName || generationOrigin(record.modelFamily) || modelLabel(record)) && (
+          {(stack || record.styleName || generationOrigin(record.modelFamily) || modelLabel(record)) && (
             <div className="library-card__badges">
               {stack && (
                 <span className="library-card__stack-badge" title={`${record.groupCount} items have this exact prompt - click to open them`}>
@@ -836,16 +763,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
               <OriginBadge record={record} />
               <ModelBadge record={record} />
               <StyleTags label={record.styleName} onPick={toggleStyle} activeTags={styles} />
-              {record.best && (
-                <span className="library-card__pinned-badge" title="Best - the top tier, above favorite">
-                  🏆
-                </span>
-              )}
-              {record.pinned && (
-                <span className="library-card__pinned-badge" title="Pinned under Prompts">
-                  📌
-                </span>
-              )}
             </div>
           )}
           <div className="library-card__info" title={record.prompt}>
@@ -1007,14 +924,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
               </button>
               <button
                 type="button"
-                className={bestOnly ? 'primary' : undefined}
-                onClick={() => setBestOnly((v) => !v)}
-                title="Show only the very best - the top tier, above favorite"
-              >
-                🏆 Best
-              </button>
-              <button
-                type="button"
                 className={grouped ? 'primary' : undefined}
                 onClick={handleToggleGrouped}
                 title="Collapse items with exactly the same prompt into one stack (off: every item is shown)"
@@ -1107,8 +1016,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
           <p style={{ color: 'var(--color-text-muted)' }}>
             {search
               ? `No ${tab === 'video' ? 'videos' : 'images'} have a prompt matching "${search}".`
-              : bestOnly
-              ? `No ${tab === 'video' ? 'videos' : 'images'} marked Best yet - tap 🏆 Mark best on one in its details to put it here.`
               : favoritesOnly
               ? `No favorite ${tab === 'video' ? 'videos' : 'images'} yet - tap ☆ on one to save it here.`
               : tab === 'video'
@@ -1155,8 +1062,6 @@ export default function LibraryOutput({ queue, onRecall, onImageToVideo, onShowQ
               else borrow.setExpanded(true);
             }}
             onToggleFavorite={handleToggleFavorite}
-            onTogglePinned={handleTogglePinned}
-            onToggleBest={handleToggleBest}
             onDelete={handleDelete}
             onMove={(record) => setMoving([record.id])}
             onRerack={handleRecreate}

@@ -11,7 +11,7 @@ import { sourceMissingMessage } from '../../shared/sourceFamilies';
 import { V2V_FAMILY } from '../../shared/videoToVideo';
 import { useSourceMissing } from '../hooks/useMissingSources';
 import { useRetryWhenReachable } from '../hooks/useRetryWhenReachable';
-import { bestTitle, favoriteTitle, isUpscale, pinTitle } from '../utils/library';
+import { favoriteTitle, isUpscale } from '../utils/library';
 import CopyButton from './CopyButton';
 import GeneratedVideo from './GeneratedVideo';
 import ModelBadge from './ModelBadge';
@@ -45,8 +45,6 @@ interface Props {
   /** Open the picture in the full-window viewer. */
   onExpand: () => void;
   onToggleFavorite: (record: GenerationRecord) => void;
-  onTogglePinned: (record: GenerationRecord) => void;
-  onToggleBest: (record: GenerationRecord) => void;
   onDelete: (record: GenerationRecord) => void;
   /** Opens the "move to workspace" choice for this item. */
   onMove: (record: GenerationRecord) => void;
@@ -82,8 +80,6 @@ export default function LibraryDetails({
   onOpenRecord,
   onExpand,
   onToggleFavorite,
-  onTogglePinned,
-  onToggleBest,
   onDelete,
   onMove,
   onRerack,
@@ -287,14 +283,8 @@ export default function LibraryDetails({
         </button>
       </span>
       <span className="library-panel__header-buttons">
-        <button type="button" className={record.best ? 'primary' : undefined} onClick={() => onToggleBest(record)} title={bestTitle(record)}>
-          {record.best ? '🏆 Best' : '🏆 Mark best'}
-        </button>
-        <button type="button" onClick={() => onToggleFavorite(record)} disabled={record.best} title={favoriteTitle(record)}>
+        <button type="button" onClick={() => onToggleFavorite(record)} title={favoriteTitle(record)}>
           {record.favorite ? '★ Favorited' : '☆ Favorite'}
-        </button>
-        <button type="button" onClick={() => onTogglePinned(record)} disabled={record.favorite} title={pinTitle(record)}>
-          {record.pinned ? '📌 Pinned' : '📌 Pin'}
         </button>
       </span>
     </div>

@@ -3,7 +3,7 @@ import { SIMILARITY, cleanSimilarity } from '../../shared/promptSimilarity';
 
 const KEY = 'kvgenius-prompts-view';
 
-/** How the Prompts page lays out the pinned prompts. */
+/** How the Prompts page lays out the favorite prompts. */
 export interface PromptView {
   /** Gather prompts that are alike into clusters, each under its own heading. */
   cluster: boolean;

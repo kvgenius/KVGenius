@@ -122,7 +122,7 @@ function WorkspaceCleanup({ workspace }: { workspace: WorkspaceSummary }) {
       <div style={row}>
         <label htmlFor={`${idBase}-age`}>1. Move items older than</label>
         <input id={`${idBase}-age`} type="number" min={1} value={ageDays} onChange={(e) => setAgeDays(e.target.value)} onBlur={commitDays} style={{ width: 80 }} />
-        <span>days that are not favorited or pinned to the Trash</span>
+        <span>days that are not favorited to the Trash</span>
         <button type="button" onClick={handlePreview} disabled={busy}>
           Preview
         </button>
@@ -220,7 +220,7 @@ export default function CleanupSettings() {
       <p style={muted}>
         Deleting is two steps. Deleting an item anywhere in the app (or the cleanup below) only moves it to the Trash, so it
         can always be restored from Library &gt; Trash. Emptying the Trash sends the files to your computer's Recycle Bin.
-        Favorites and pinned items are never cleaned up automatically. Each workspace has its own rules, and what a rule does only
+        Favorites are never cleaned up automatically. Each workspace has its own rules, and what a rule does only
         reaches that workspace's items. Nothing below runs by itself unless you tick its option.
       </p>
       {workspaces === null && !error && <p style={muted}>Loading...</p>}

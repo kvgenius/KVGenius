@@ -79,35 +79,15 @@ implementation here is exactly the kind of drift it exists to prevent.
   — `file://` subresources don't load in the dev window (which runs against
   `http://localhost:5173`), and the custom scheme behaves identically in dev
   and packaged builds.
-- **No separate "saved prompt" record.** Library > Prompts is the generations
-  with `pinned_at` set - a picture chosen as the example of a look, whose prompt
-  is just that generation's own. An image-less prompt, a name or tags were
-  deliberately dropped (the table was migrated into pins by `migrateSavedPrompts`
-  in `db.ts`, with any prompt that had no matching image written to
-  `saved-prompts-unpinned.txt` beside the database). Deleting a pinned
-  generation removes the pin with it.
-- **Favorite is the higher tier of pin, and a favorite is always pinned.** One
-  click on ★ does both: `setGenerationFavorite` (`db.ts`) also sets `pinned_at`
-  (keeping an existing pin date), un-favoriting leaves the pin, and
-  `setGenerationPinned(false)` throws for a favorite (the 📌 buttons are disabled
-  on one; `set_item_flags` refuses it up front). `migrateSchema` gives older
-  favorites a pin date (their creation date). Renderer handlers that favorite
-  patch `pinned: true` alongside `favorite`, and announce a `pinned` change so
-  Library > Prompts reloads.
-- **Best is the tier above favorite: best ⇒ favorite ⇒ pinned.** `generations.best`
-  (`migrateSchema` adds it). `applyBest` (`favorites.ts`) favorites first (so the
-  file moves into the favorites folder and the item is pinned), then
-  `setGenerationBest(true)`; removing Best leaves a favorite. A best cannot be
-  un-favorited (`setGenerationFavorite(false)` and `applyFavorite(false)` throw, before
-  any file moves) or unpinned until Best is removed; the ☆ and 📌 buttons are
-  disabled on one and `set_item_flags` refuses it up front. Nothing needs a new
-  cleanup rule: cleanup and Trash already spare favorites. A cover is best > favorite >
-  pinned > newest. Library > Output has a 🏆 Best filter next to Favorites
-  (`LibraryListOptions.best`, through `filterSql`, the listings, counts and refs,
-  and the other option objects Output builds); renderer handlers that mark Best
-  patch `{ best, favorite: true, pinned: true }` and announce a `best` change
-  (`generationChanges.ts`). MCP: `set_item_flags` `best`, `list_library` `best`
-  filter, a `best` count per group.
+- **Favorite is the only mark** (there were once pinned / favorite / Best tiers; `favoriteMigration.ts` turns anything pinned
+  or Best into a favorite on open, after copying the database to `<db>.pre-favorites-only`). Favoriting moves the file into
+  the favorites folder (`favorites.ts`, which also re-points video-to-video sources), protects it from cleanup, makes it a
+  stack's cover and lists it under Library > Prompts, most recently favorited first. The `generations.pinned_at` column is
+  that favorited date (the name is historical; do not read it as a separate flag).
+- **No separate "saved prompt" record.** Library > Prompts is the favorites - a picture chosen as the example of a look,
+  whose prompt is just that generation's own. An image-less prompt, a name or tags were deliberately dropped (the old table
+  was migrated by `migrateSavedPrompts` in `db.ts`, with any prompt that had no matching image written to
+  `saved-prompts-unpinned.txt` beside the database).
 - **A video keeps its own copy of its source image** (`source_image_path`, files in
   `output/sources`, named by content hash so one picture is stored once - see
   `sourceImages.ts`). The original is only ever uploaded to ComfyUI and may be anywhere
@@ -128,11 +108,11 @@ implementation here is exactly the kind of drift it exists to prevent.
   recorded source (made before copies were kept) is left re-rackable as it always was.
 - **Deleting is two steps, and there is no delete confirmation** (`trash.ts`,
   `cleanupScheduler.ts`, `shared/cleanup.ts`). Step 1: the Delete button anywhere (and the
-  cleanup, for unfavorited/unpinned items older than N days) only moves the item to
+  cleanup, for unfavorited items older than N days) only moves the item to
   `output/trash` (record kept, `trashed_at` set), so it can be undone or restored. Step 2:
   emptying the Trash sends the files to the OS Recycle Bin (`shell.trashItem`, injected as
   `Recycle`), and an item the bin refuses stays in the Trash. There is no hard delete.
-  The automatic cleanup never trashes a favorite or pinned item (`moveToTrash` refuses
+  The automatic cleanup never trashes a favorite (`moveToTrash` refuses
   unless `includeKept`, which only an explicit per-item Delete sets). Every Library
   listing, and the MCP `library` views, filter `trashed_at IS NULL` (`filterSql`). The two
   automatic steps - move to Trash, empty Trash - are separate options, **both off by
@@ -146,7 +126,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   `elementIds`; default none). `combinePrompt` appends at submit time, in this order: the prompt, the elements (in the order picked),
   the style last (`extraWording`) - the UI's `generate` and the MCP/API `generate_image` (`style` by name, `elements` as a list of names;
   `list_styles` lists both with their `kind`; a name of the wrong kind is refused with a pointer to the right argument) both do this
-  *before* the job is queued. So the job, the Library record, Re-rack, pins and group-by-prompt all see the one full prompt
+  *before* the job is queued. So the job, the Library record, Re-rack, favorites and group-by-prompt all see the one full prompt
   that was sent, and with nothing picked `combinePrompt` returns the prompt untouched. `generations.style_name` is only a display label
   (`styleLabel`: "Anime + Red coat"); the text is never re-derived from it. Re-rack / a prompt from Library > Prompts load that full
   prompt with no style or elements picked (else they would be added twice). Editing or deleting one never touches past generations.
@@ -176,7 +156,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   lightbox and Sources show the full picture (`imageUrlFor`). Images are `loading="lazy"`; a video thumbnail only mounts its `<video>` within ~600 px of the
   viewport; and a row of cards is `content-visibility: auto` (`.library-row--skippable`, sized by `rowSizeHint`) so rows out of view cost no layout or paint -
   except rows holding a stack, whose box-shadow edges that would clip. The row's 3 px padding / -3 px margin keeps the selection ring from being clipped.
-  The tags on a card (stack count, origin, Hidden, pinned) sit in a row *under* the picture (`.library-card__badges`), never over it.
+  The tags on a card (stack count, origin, Hidden) sit in a row *under* the picture (`.library-card__badges`), never over it.
 - **The Library's card size is one slider** (`CardSizeSlider.tsx`, `hooks/useCardScale.ts`) in the toolbar of Output, Prompts and the Trash. It is a
   multiplier (0.75-2, default 1, remembered in `localStorage`) on each page's own target row height that `justifyRows` packs to, so bigger cards mean
   fewer to a row and each page keeps its own default size. A card's action buttons wrap onto a second line when the card is narrow
@@ -193,7 +173,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   counts - so paging and counts agree with it. Prompts has its own client-side search; the Trash has none.
 - **Group by prompt is an opt-in filter, not the default view** (`listPromptStacks` in
   `db.ts`). A stack card must take exactly the width `justifyRows` gave it (its stacked edges are box-shadow, no margin): a
-  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is best > favorite > pinned > newest;
+  row even a few pixels too wide made the page grow, which fitted more cards per row, until everything sat in one row. Only *exactly* equal prompts stack. The cover is favorite > newest;
   stacks are ordered and cursor-paged by their newest item (`groupNewestId`), and the
   Library's filters apply to items before they are grouped. Images and videos stack
   separately; trashed items are never in a stack.
@@ -266,8 +246,8 @@ implementation here is exactly the kind of drift it exists to prevent.
   (its width scales with the screen) - which is why `.library-page` has no padding of its own and
   `.library-output__main` carries it. Likewise Generate has no page padding: the prompt-tab rail
   (`.prompt-slots-rail`, tabs share its height up to a cap and shrink as more open) and the preview
-  run edge to edge and the form carries the padding. A card for a job made from a picture (a video, image to image, inpainting, outpainting, a picture upscale) shows that reference picture small in its bottom-right corner (`ReferenceThumb`); a video upscale shows the first frame of its source video. A finished card in the queue can be favorited,
-  pinned or deleted (to the Trash, no confirmation); those handlers live in `App.tsx` and announce
+  run edge to edge and the form carries the padding. A card for a job made from a picture (a video, image to image, inpainting, outpainting, a picture upscale) shows that reference picture small in its bottom-right corner (`ReferenceThumb`); a video upscale shows the first frame of its source video. A finished card in the queue can be favorited
+  or deleted (to the Trash, no confirmation); those handlers live in `App.tsx` and announce
   the change with `utils/generationChanges.ts` so a mounted Library list or Generate form follows
   (a favorite also moves the file, so the new path comes along). Clicking a finished card opens the
   same `LibraryDetails` panel, app-wide (`App.tsx`, looked up from the queue by id); it and a Library
@@ -462,7 +442,7 @@ implementation here is exactly the kind of drift it exists to prevent.
   The Models tab (Settings) and the setup guide both render from this.
 - **Compare picks a best, "winner stays"** (`shared/tournament.ts`, `CompareOverlay.tsx`):
   A or B, the pick meets the next item, N-1 questions; "Neither" drops both; undo is a
-  history of states. Afterwards the rest can go to the Trash - never favorites or pinned
+  history of states. Afterwards the rest can go to the Trash - never favorites
   (it calls `trashGenerations` without `includeKept`).
 
 <!-- kvg-standards:agent-board:start -->
